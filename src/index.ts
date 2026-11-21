@@ -60,6 +60,7 @@ export type {
   ModifierKey,
   MouseButton,
   PanOptions,
+  PanTrigger,
   PinchOptions,
   RejectableStartEvent,
   RejectEvent,
@@ -70,4 +71,4 @@ export type {
   ZoomTrigger,
 } from './options'
 export type { PanFunction, ZoomFunction, ZoomRectFunction } from './scale.types'
-export type { PanAmount, Point, ScaleRange, ScaleValue, ZoomAmount } from './types'
+export type { PanAmount, Point, ScaleRange, ScaleRanges, ScaleValue, ZoomAmount, ZoomFactors } from './types'
