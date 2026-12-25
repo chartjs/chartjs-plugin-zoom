@@ -177,7 +177,7 @@ export interface PanOptions {
   mode?: ModeOption
 
   /**
-   * Modifier key required for panning with mouse
+   * Modifier key required for dragging to pan with the mouse
    */
   modifierKey?: ModifierKey | null
 

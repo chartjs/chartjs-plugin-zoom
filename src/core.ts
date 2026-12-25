@@ -391,10 +391,14 @@ export function pan(
   onPan?.({ chart, trigger, delta: { x, y }, ranges: rangesOf(chart, panned) })
 }
 
-// Rounding can change the last digit of an end that is already at a limit. The
-// tolerance stays that small because a scale of timestamps has large values and
-// may show a range of milliseconds.
-const endMoved = (a: number, b: number) => Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * Number.EPSILON * 8
+// Rounding can change the last digits of an end that is already at a limit, by as
+// much as the larger end of the scale makes it. The tolerance stays that small
+// because a scale of timestamps has large values and may show a range of
+// milliseconds.
+function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
+  const tolerance = Math.max(Math.abs(before.min), Math.abs(before.max)) * Number.EPSILON * 8
+  return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
+}
 
 /**
  * Pans for the wheel, which has to know whether the chart used the scrolled
@@ -413,7 +417,7 @@ export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): '
 
   const panned = panScales(chart, state, distance, scales, 'none')
 
-  if (scales.some((scale, i) => endMoved(scale.min, before[i].min) || endMoved(scale.max, before[i].max))) {
+  if (scales.some((scale, i) => hasMoved(scale, before[i]))) {
     const delta = { x: distance.x, y: distance.y }
     panOptions?.onPan?.({ chart, trigger: 'wheel', delta, ranges: rangesOf(chart, panned) })
     return 'moved'
