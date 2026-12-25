@@ -353,6 +353,16 @@ describe('pan with wheel', function () {
       })
     }
 
+    it('should pan back when shift and the wheel report a negative deltaY', function () {
+      const chart = createChart({ pan: { ...pan, mode: 'x' } })
+      const moved = onX(chart, -100)
+
+      const event = wheel(chart, { deltaY: -100, shiftKey: true })
+
+      expect(event.defaultPrevented).toBe(true)
+      expectRange(chart, 'x', 40 + moved, 60 + moved)
+    })
+
     it('should keep the reported direction when both can be panned', function () {
       const chart = createChart({ pan })
 
@@ -425,6 +435,27 @@ describe('pan with wheel', function () {
       })
 
       expect(wheel(chart, { deltaX: -30 }).defaultPrevented).toBe(false)
+    })
+
+    for (const [name, range, limit, deltaX] of [
+      ['lower', { min: -100, max: 0.1 }, { min: -100 }, -30],
+      ['upper', { min: 0.1, max: 100 }, { max: 100 }, 30],
+    ]) {
+      it(`should let the page go at the ${name} limit when the other end is close to zero`, function () {
+        const onPan = vi.fn()
+        const chart = createChart({ pan: { mode: 'x', onPan }, limits: { x: limit }, scales: { x: range, y: {} } })
+
+        expect(wheel(chart, { deltaX }).defaultPrevented).toBe(false)
+        expect(onPan).not.toHaveBeenCalled()
+      })
+    }
+
+    it('should take an event while one of its directions is still adding up', function () {
+      const chart = createCategoryChart({ min: 5, max: 11, pan: { mode: 'xy' }, limits: { y: { min: 0, max: 19 } } })
+      chart.options.scales.y = { min: 0, max: 19 }
+      chart.update()
+
+      expect(wheel(chart, { deltaX: 5, deltaY: 5 }).defaultPrevented).toBe(true)
     })
 
     it('should not let a waiting step in one direction take an event for the other', async function () {
