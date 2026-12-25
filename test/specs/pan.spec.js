@@ -698,4 +698,89 @@ describe('pan', function () {
       expect(chart.scales.x.min).not.toBe(1)
     })
   })
+
+  describe('a category scale', function () {
+    const labels = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j']
+
+    // Shows four of the ten labels, from the middle.
+    function createChart(axis, reverse, limits) {
+      return acquireChart({
+        type: 'line',
+        data: { labels, datasets: [{ data: labels.map((_, i) => i) }] },
+        options: {
+          indexAxis: axis,
+          scales: { [axis]: { min: 3, max: 6, reverse } },
+          plugins: { zoom: { pan: { enabled: true, mode: axis }, limits } },
+        },
+      })
+    }
+
+    const rangeOf = (scale) => [scale.min, scale.max]
+    const lengthOf = (scale) => (scale.isHorizontal() ? scale.width : scale.height)
+    // A scale moves in whole labels, by one for each tenth of its length here.
+    const stepOf = (scale) => lengthOf(scale) / 10
+
+    for (const axis of ['x', 'y']) {
+      for (const reverse of [false, true]) {
+        describe(`on the ${axis} axis${reverse ? ', reversed' : ''}`, function () {
+          for (const sign of [1, -1]) {
+            it(`should move a label ${sign > 0 ? 'forward' : 'back'} along the pixels with the pan`, function () {
+              const chart = createChart(axis, reverse)
+              const scale = chart.scales[axis]
+              const before = scale.getPixelForValue(4)
+
+              chart.pan({ [axis]: sign * 1.2 * stepOf(scale) })
+
+              // The label is still shown, so its pixels can be compared.
+              expect(scale.min).toBeLessThanOrEqual(4)
+              expect(scale.max).toBeGreaterThanOrEqual(4)
+              expect(Math.sign(scale.getPixelForValue(4) - before)).toBe(sign)
+            })
+          }
+        })
+      }
+
+      describe(`on the reversed ${axis} axis`, function () {
+        it('should stop at the first and the last label and keep the number of labels', function () {
+          const chart = createChart(axis, true)
+          const scale = chart.scales[axis]
+          const far = 2 * lengthOf(scale)
+
+          // Reversed, the labels after the shown ones are before them in pixels.
+          for (const [delta, range] of [
+            [far, [6, 9]],
+            [-far, [0, 3]],
+          ]) {
+            chart.pan({ [axis]: delta })
+            expect(rangeOf(scale)).toEqual(range)
+            chart.pan({ [axis]: delta })
+            expect(rangeOf(scale)).toEqual(range)
+          }
+        })
+
+        it('should stop at the limits', function () {
+          const chart = createChart(axis, true, { [axis]: { min: 2, max: 7 } })
+          const scale = chart.scales[axis]
+          const far = 2 * lengthOf(scale)
+
+          chart.pan({ [axis]: far })
+          expect(rangeOf(scale)).toEqual([4, 7])
+          chart.pan({ [axis]: -far })
+          expect(rangeOf(scale)).toEqual([2, 5])
+        })
+
+        it('should add up distances that are shorter than a step', function () {
+          const chart = createChart(axis, true)
+          const scale = chart.scales[axis]
+          const delta = 0.4 * stepOf(scale)
+
+          chart.pan({ [axis]: delta })
+          chart.pan({ [axis]: delta })
+          expect(rangeOf(scale)).toEqual([3, 6])
+          chart.pan({ [axis]: delta })
+          expect(rangeOf(scale)).toEqual([4, 7])
+        })
+      })
+    }
+  })
 })
