@@ -366,3 +366,16 @@ export const panFunctions: Record<string, PanFunction> = {
   logarithmic: panNonLinearScale,
   timeseries: panNonLinearScale,
 }
+
+/**
+ * Whether a pan that has not moved a scale yet can still do so once more of it
+ * has added up. A category scale moves in whole labels, and its pan function
+ * returns false for a short distance even where there are no labels left.
+ */
+export function hasRoomToPan(scale: Scale, delta: number, limits: LimitOptions): boolean {
+  if (panFunctions[scale.type] !== panCategoryScale) {
+    return true
+  }
+  const { minLimit, maxLimit } = resolveLimits(scale, limits)
+  return delta < 0 ? scale.max < Math.min(scale.getLabels().length - 1, maxLimit) : scale.min > Math.max(0, minLimit)
+}

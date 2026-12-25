@@ -61,6 +61,7 @@ export type {
   MouseButton,
   PanOptions,
   PanTrigger,
+  PanWheelOptions,
   PinchOptions,
   RejectableStartEvent,
   RejectEvent,

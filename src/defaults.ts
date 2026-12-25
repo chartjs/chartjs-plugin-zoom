@@ -7,6 +7,10 @@ export const defaults: ZoomPluginOptions = {
     threshold: 10,
     modifierKey: null,
     button: 'left',
+    wheel: {
+      enabled: false,
+      modifierKey: null,
+    },
   },
   zoom: {
     wheel: {
