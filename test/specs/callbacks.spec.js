@@ -151,6 +151,16 @@ describe('what onZoom and onPan are told', function () {
       }
       expect(onPan.mock.calls.at(-1)[0].ranges).toEqual(rangesOf(chart, 'x'))
     })
+
+    it('should name a drag as the trigger of a pan with another mouse button', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { enabled: true, mode: 'x', button: 'right', onPan } })
+
+      simulatePan(chart, { deltaX: -100, deltaY: 0, pointerType: 'mouse', button: 2 })
+
+      expect(onPan).toHaveBeenCalled()
+      expect(onPan.mock.calls.at(-1)[0].trigger).toBe('drag')
+    })
   })
 
   describe('used to repeat on another chart what the user did', function () {
