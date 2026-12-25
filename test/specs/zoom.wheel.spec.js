@@ -465,6 +465,88 @@ describe('zoom with wheel', function () {
       await vi.waitFor(() => expect(completeSpy).toHaveBeenCalled())
     })
 
+    describe('onZoomComplete', function () {
+      const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      // Longer than the delay of onZoomComplete, so that a late call is seen.
+      const settle = () => sleep(400)
+
+      function createChart(zoomOptions) {
+        const chart = acquireChart({
+          type: 'scatter',
+          data,
+          options: {
+            plugins: {
+              zoom: {
+                zoom: { wheel: { enabled: true }, mode: 'xy', ...zoomOptions },
+              },
+            },
+          },
+        })
+        const { left, right, top, bottom } = chart.chartArea
+        const wheelEv = { x: (left + right) / 2, y: (top + bottom) / 2, deltaY: -100 }
+        return { chart, wheelEv }
+      }
+
+      // Events that follow each other sooner than the delay, each with a
+      // frame of its own, so that each updates the chart.
+      async function burst(chart, wheelEv) {
+        for (let i = 0; i < 5; i++) {
+          await wheelInOwnFrame(chart, wheelEv)
+          await sleep(50)
+        }
+      }
+
+      it('should be called once, after the last of several wheel events', async function () {
+        const zoomSpy = vi.fn()
+        const zoomsBeforeComplete = []
+        const completeSpy = vi.fn(() => zoomsBeforeComplete.push(zoomSpy.mock.calls.length))
+        const { chart, wheelEv } = createChart({ onZoom: zoomSpy, onZoomComplete: completeSpy })
+
+        await burst(chart, wheelEv)
+        await settle()
+
+        expect(zoomSpy).toHaveBeenCalledTimes(5)
+        expect(zoomsBeforeComplete).toEqual([5])
+      })
+
+      it('should be called once for each of two bursts of wheel events', async function () {
+        const completeSpy = vi.fn()
+        const { chart, wheelEv } = createChart({ onZoomComplete: completeSpy })
+
+        await burst(chart, wheelEv)
+        await settle()
+        await burst(chart, wheelEv)
+        await settle()
+
+        expect(completeSpy).toHaveBeenCalledTimes(2)
+      })
+
+      it('should call the callback that an options update has set in the meantime', async function () {
+        const oldSpy = vi.fn()
+        const newSpy = vi.fn()
+        const { chart, wheelEv } = createChart({ onZoomComplete: oldSpy })
+
+        triggerWheelEvent(chart, wheelEv)
+        chart.options.plugins.zoom.zoom.onZoomComplete = newSpy
+        chart.update()
+        await settle()
+
+        expect(newSpy).toHaveBeenCalledTimes(1)
+        expect(oldSpy).not.toHaveBeenCalled()
+      })
+
+      it('should not be called for a chart that was destroyed in the meantime', async function () {
+        const completeSpy = vi.fn()
+        const { chart, wheelEv } = createChart({ onZoomComplete: completeSpy })
+
+        triggerWheelEvent(chart, wheelEv)
+        chart.destroy()
+        await settle()
+
+        expect(completeSpy).not.toHaveBeenCalled()
+      })
+    })
+
     it('should detect configuration change', function () {
       const startSpy = vi.fn()
       const chart = acquireChart({

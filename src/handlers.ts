@@ -1,7 +1,7 @@
 import { directionEnabled, debounce, keyNotPressed, getModifierKey, keyPressed } from './utils'
 import { clearHover, zoom, zoomRect } from './core'
 import { getRelativePosition, _isPointInArea, requestAnimFrame } from 'chart.js/helpers'
-import { getState, type HandlerFunctions, type HandlerName, type State, type WheelZoom } from './state'
+import { getState, type HandlerName, type State, type WheelZoom } from './state'
 import type { Chart, ChartArea } from 'chart.js'
 import type { ModeOption, ZoomOptions, ZoomPluginOptions } from './options'
 import type { Point } from './types'
@@ -326,7 +326,6 @@ function queueWheelZoom(chart: Chart, state: State, amount: WheelZoom) {
 export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasElement }) {
   const state = getState(chart)
   const {
-    handlers: { onZoomComplete },
     options: { zoom: zoomOptions = {} },
   } = state
 
@@ -350,30 +349,26 @@ export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasEle
 
   queueWheelZoom(chart, state, amount)
 
-  onZoomComplete?.(event)
-}
-
-function addDebouncedHandler(
-  chart: Chart,
-  name: HandlerName,
-  handler: HandlerFunctions['onZoomComplete'] | undefined,
-  delay: number
-) {
-  if (handler) {
-    getState(chart).handlers[name] = debounce(() => handler?.({ chart }), delay)
-  }
+  state.completeWheelZoom?.()
 }
 
 export function addListeners(chart: Chart, options: ZoomPluginOptions) {
   const canvas = chart.canvas
-  const { wheel: wheelOptions, drag: dragOptions, onZoomComplete } = options.zoom ?? {}
+  const { wheel: wheelOptions, drag: dragOptions } = options.zoom ?? {}
 
   // Install listeners. Do this dynamically based on options so that we can turn zoom on and off
   // We also want to make sure listeners aren't always on. E.g. if you're scrolling down a page
   // and the mouse goes over a chart you don't want it intercepted unless the plugin is enabled
   if (wheelOptions?.enabled) {
     addHandler(chart, canvas, 'wheel', wheel)
-    addDebouncedHandler(chart, 'onZoomComplete', onZoomComplete, 250)
+    const state = getState(chart)
+    // Made once: every zoom updates the chart, which brings us back here.
+    state.completeWheelZoom ||= debounce(() => {
+      // Not for a chart that has been destroyed in the meantime.
+      if (chart.canvas) {
+        state.options.zoom?.onZoomComplete?.({ chart })
+      }
+    }, 250)
   } else {
     cancelWheelFrame(getState(chart))
     removeHandler(chart, 'wheel')
