@@ -18,6 +18,7 @@ import type {
   PanFunction,
   PanOptions,
   PanTrigger,
+  PanWheelOptions,
   PinchOptions,
   Point,
   RejectableStartEvent,
@@ -57,12 +58,14 @@ const wheel: WheelOptions = { enabled: true, modifierKey }
 const drag: DragOptions = { enabled: true, drawTime }
 const pinch: PinchOptions = { enabled: true }
 const zoom: ZoomOptions = { wheel, drag, pinch, mode: modeOption }
+const panWheel: PanWheelOptions = { enabled: true, modifierKey }
 const pan: PanOptions = {
   enabled: true,
   button,
+  wheel: panWheel,
   onPanStart: ({ event }: { event: GestureEvent }) => event.pointerType === 'touch',
 }
-const panTrigger: PanTrigger = 'drag'
+const panTrigger: PanTrigger = 'wheel'
 const panWithContext: PanOptions = {
   onPan({ chart: c, trigger: t, delta, ranges }) {
     const sameTrigger: boolean = t === panTrigger

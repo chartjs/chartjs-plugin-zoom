@@ -1,9 +1,9 @@
-import { directionEnabled, debounce, keyNotPressed, getModifierKey, keyPressed } from './utils'
-import { clearHover, zoom, zoomRect } from './core'
+import { directionEnabled, debounce, getEnabledScalesByPoint, keyNotPressed, getModifierKey, keyPressed } from './utils'
+import { clearHover, panByDistance, zoom, zoomRect } from './core'
 import { getRelativePosition, _isPointInArea, requestAnimFrame } from 'chart.js/helpers'
-import { getState, type HandlerFunctions, type HandlerName, type State, type WheelZoom } from './state'
+import { getState, type HandlerFunctions, type HandlerName, type State, type WheelPan, type WheelZoom } from './state'
 import type { Chart, ChartArea } from 'chart.js'
-import type { ModeOption, ZoomOptions, ZoomPluginOptions } from './options'
+import type { ModeOption, PanOptions, ZoomOptions, ZoomPluginOptions } from './options'
 import type { Point } from './types'
 
 const clamp = (x: number, from: number, to: number): number => Math.min(to, Math.max(from, x))
@@ -256,18 +256,18 @@ const MAX_DELTA = 24
 const LINE_HEIGHT = 16
 
 /**
- * The scrolled distance in pixels. `deltaY` is in the unit `deltaMode` names: Firefox can
- * report a wheel notch as 3 lines where Chrome reports 100 pixels, and read as pixels
- * those 3 lines would zoom by an eighth of a notch.
+ * The scrolled distance in pixels. `deltaX` and `deltaY` are in the unit `deltaMode`
+ * names: Firefox can report a wheel notch as 3 lines where Chrome reports 100 pixels,
+ * and read as pixels those 3 lines would zoom by an eighth of a notch.
  */
-function wheelDistance(event: WheelEvent, pageHeight: number): number {
-  switch (event.deltaMode) {
+function wheelDistance(delta: number, deltaMode: number, pageSize: number): number {
+  switch (deltaMode) {
     case WheelEvent.DOM_DELTA_LINE:
-      return event.deltaY * LINE_HEIGHT
+      return delta * LINE_HEIGHT
     case WheelEvent.DOM_DELTA_PAGE:
-      return event.deltaY * pageHeight
+      return delta * pageSize
     default:
-      return event.deltaY
+      return delta
   }
 }
 
@@ -323,19 +323,127 @@ function queueWheelZoom(chart: Chart, state: State, amount: WheelZoom) {
     : amount
 }
 
+// Whether a wheel event pans, when both panning and zooming may use the wheel.
+function isWheelPan(event: WheelEvent, panOptions: PanOptions | undefined, zoomOptions: ZoomOptions) {
+  if (!panOptions?.enabled || !panOptions.wheel?.enabled) {
+    return false
+  }
+  const key = panOptions.wheel.modifierKey
+  // With ctrl the wheel zooms the page, and a pinch on a touchpad arrives as
+  // such an event too.
+  if (event.ctrlKey && key !== 'ctrl') {
+    return false
+  }
+  if (key) {
+    return !!keyPressed(key, event)
+  }
+  const { wheel: zoomWheel } = zoomOptions
+  return !zoomWheel?.enabled || !!keyNotPressed(getModifierKey(zoomWheel), event)
+}
+
+function cancelWheelPanFrame(state: State) {
+  if (state.wheelPanFrame !== undefined) {
+    cancelAnimationFrame(state.wheelPanFrame)
+  }
+  state.wheelPanFrame = state.wheelPan = undefined
+}
+
+// Pans, and if the chart used the distance, requests a frame in which to pan by
+// what the wheel events until then add up to. Returns false if it did not.
+function panByWheel(chart: Chart, state: State, { x, y, point }: WheelPan): boolean {
+  const scales = getEnabledScalesByPoint(state.options.pan, point, chart)
+  const result = panByDistance(chart, { x, y }, scales)
+  if (result === 'stuck') {
+    return false
+  }
+  state.wheelPanned ||= result === 'moved'
+  if (state.wheelPanned) {
+    state.completeWheelPan?.()
+  }
+  // See zoomByWheel for the `call`.
+  state.wheelPanFrame = requestAnimFrame.call(globalThis, () => {
+    const pending = state.wheelPan
+    state.wheelPanFrame = state.wheelPan = undefined
+    if (pending) {
+      panByWheel(chart, state, pending)
+    }
+  })
+  return true
+}
+
+// The larger of the two distances, for both directions.
+const eitherWay = ({ deltaX, deltaY }: WheelEvent) => {
+  const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY
+  return { deltaX: delta, deltaY: delta }
+}
+
+// What the chart should move by, in pixels: the content goes against the
+// scroll, as that of a page does. Undefined if the event is for the page: it
+// cannot be split, so it goes where its larger part points.
+function wheelPanAmount(chart: Chart, event: WheelEvent, panOptions: PanOptions): WheelPan | undefined {
+  const rect = chart.canvas.getBoundingClientRect()
+  const point = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  const scales = getEnabledScalesByPoint(panOptions, point, chart)
+  const horizontal = scales.some((scale) => scale.isHorizontal())
+  const vertical = scales.some((scale) => !scale.isHorizontal())
+
+  // Some browsers report shift and the wheel as a horizontal scroll, others do
+  // not. When shift is what pans and there is only one way to go, both do.
+  const oneWay = panOptions.wheel?.modifierKey === 'shift' && horizontal !== vertical
+  const { deltaX, deltaY } = oneWay ? eitherWay(event) : event
+
+  const usedX = horizontal ? deltaX : 0
+  const usedY = vertical ? deltaY : 0
+  if (Math.max(Math.abs(usedX), Math.abs(usedY)) < Math.max(Math.abs(deltaX), Math.abs(deltaY))) {
+    return
+  }
+  const x = usedX ? -wheelDistance(usedX, event.deltaMode, rect.width) : 0
+  const y = usedY ? -wheelDistance(usedY, event.deltaMode, rect.height) : 0
+  return x || y ? { x, y, point } : undefined
+}
+
+// The first event pans right away, and the ones that follow before the next
+// frame are added up, as in queueWheelZoom. An event is taken from the page only
+// if the chart uses it.
+function wheelPan(chart: Chart, state: State, event: WheelEvent, panOptions: PanOptions) {
+  // An event that cannot be cancelled is already scrolling the page.
+  if (!event.cancelable) {
+    return
+  }
+  const amount = wheelPanAmount(chart, event, panOptions)
+  if (!amount) {
+    return
+  }
+  if (state.wheelPanFrame === undefined) {
+    if (!panByWheel(chart, state, amount)) {
+      return
+    }
+  } else {
+    const pending = state.wheelPan
+    state.wheelPan = pending ? { x: pending.x + amount.x, y: pending.y + amount.y, point: amount.point } : amount
+  }
+  event.preventDefault()
+}
+
 export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasElement }) {
   const state = getState(chart)
   const {
     handlers: { onZoomComplete },
-    options: { zoom: zoomOptions = {} },
+    options: { pan: panOptions, zoom: zoomOptions = {} },
   } = state
 
-  if (!wheelPreconditions(chart, event, zoomOptions)) {
+  if (isWheelPan(event, panOptions, zoomOptions)) {
+    wheelPan(chart, state, event, panOptions as PanOptions)
+    return
+  }
+
+  // The listener is also there for panning alone.
+  if (!zoomOptions.wheel?.enabled || !wheelPreconditions(chart, event, zoomOptions)) {
     return
   }
 
   const rect = event.target?.getBoundingClientRect()
-  const distance = wheelDistance(event, rect.height)
+  const distance = wheelDistance(event.deltaY, event.deltaMode, rect.height)
   const delta = Math.sign(distance) * Math.min(MAX_DELTA, Math.abs(distance))
   const speed = (zoomOptions?.wheel?.speed ?? 0.1) * (Math.abs(delta) / MAX_DELTA)
   const percentage = delta >= 0 ? 2 - 1 / (1 - speed) : 1 + speed
@@ -367,16 +475,33 @@ function addDebouncedHandler(
 export function addListeners(chart: Chart, options: ZoomPluginOptions) {
   const canvas = chart.canvas
   const { wheel: wheelOptions, drag: dragOptions, onZoomComplete } = options.zoom ?? {}
+  const panWheel = !!(options.pan?.enabled && options.pan.wheel?.enabled)
+  const state = getState(chart)
 
   // Install listeners. Do this dynamically based on options so that we can turn zoom on and off
   // We also want to make sure listeners aren't always on. E.g. if you're scrolling down a page
   // and the mouse goes over a chart you don't want it intercepted unless the plugin is enabled
-  if (wheelOptions?.enabled) {
+  if (wheelOptions?.enabled || panWheel) {
     addHandler(chart, canvas, 'wheel', wheel)
+  } else {
+    removeHandler(chart, 'wheel')
+  }
+  if (wheelOptions?.enabled) {
     addDebouncedHandler(chart, 'onZoomComplete', onZoomComplete, 250)
   } else {
-    cancelWheelFrame(getState(chart))
-    removeHandler(chart, 'wheel')
+    cancelWheelFrame(state)
+  }
+  if (panWheel) {
+    // Made once: every pan updates the chart, which brings us back here.
+    state.completeWheelPan ||= debounce(() => {
+      state.wheelPanned = false
+      // Not for a chart that has been destroyed in the meantime.
+      if (chart.canvas) {
+        state.options.pan?.onPanComplete?.({ chart })
+      }
+    }, 250)
+  } else {
+    cancelWheelPanFrame(state)
   }
   if (dragOptions?.enabled) {
     addHandler(chart, canvas, 'mousedown', mouseDown)
@@ -391,6 +516,7 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
 
 export function removeListeners(chart: Chart) {
   cancelWheelFrame(getState(chart))
+  cancelWheelPanFrame(getState(chart))
   removeHandler(chart, 'mousedown')
   removeHandler(chart, 'mousemove')
   removeHandler(chart, 'mouseup')

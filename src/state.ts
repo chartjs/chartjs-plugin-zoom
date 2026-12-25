@@ -23,6 +23,8 @@ export type Handlers = Partial<Record<HandlerName, Handler>>
 export type HandlerTarget = Partial<Record<HandlerName, HTMLCanvasElement | Document>>
 
 export type WheelZoom = { x: number; y: number; focalPoint: Point }
+/** A distance in pixels to pan by, and where the pointer was. */
+export type WheelPan = { x: number; y: number; point: Point }
 
 export interface State {
   originalScaleLimits: OriginalScaleLimits
@@ -43,6 +45,12 @@ export interface State {
   /** The frame in which the wheel events that came after the last zoom are applied. */
   wheelFrame?: number
   wheelZoom?: WheelZoom
+  /** The same as `wheelFrame` and `wheelZoom`, for panning. */
+  wheelPanFrame?: number
+  wheelPan?: WheelPan
+  /** Set from the first wheel event that moves a scale until `onPanComplete`. */
+  wheelPanned?: boolean
+  completeWheelPan?: () => void
 }
 
 const chartStates = new WeakMap<Chart, State>()

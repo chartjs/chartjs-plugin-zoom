@@ -348,26 +348,16 @@ function panScale(scale: Scale, delta: number, limits: LimitOptions, state: Stat
   }
 }
 
-export function pan(
-  chart: Chart,
-  delta: PanAmount,
-  enabledScales?: Scale[],
-  transition: UpdateMode = 'none',
-  trigger: PanTrigger = 'api'
-) {
-  const { x = 0, y = 0 } = typeof delta === 'number' ? { x: delta, y: delta } : delta
-  const state = getState(chart)
+// Pans the scales the distance has a direction for, and returns their ids.
+function panScales(chart: Chart, state: State, { x, y }: Point, scales: Scale[], transition: UpdateMode): string[] {
   const {
-    options: { pan: panOptions, limits = {} },
+    options: { limits = {} },
   } = state
-  const { onPan } = panOptions || {}
 
   storeOriginalScaleLimits(chart, state)
 
   const xEnabled = x !== 0
   const yEnabled = y !== 0
-
-  const scales = enabledScales || Object.values(chart.scales)
 
   const panned: string[] = []
   for (const scale of scales) {
@@ -382,7 +372,67 @@ export function pan(
 
   update(chart, state, transition)
 
+  return panned
+}
+
+export function pan(
+  chart: Chart,
+  delta: PanAmount,
+  enabledScales?: Scale[],
+  transition: UpdateMode = 'none',
+  trigger: PanTrigger = 'api'
+) {
+  const { x = 0, y = 0 } = typeof delta === 'number' ? { x: delta, y: delta } : delta
+  const state = getState(chart)
+  const { onPan } = state.options.pan || {}
+
+  const panned = panScales(chart, state, { x, y }, enabledScales || Object.values(chart.scales), transition)
+
   onPan?.({ chart, trigger, delta: { x, y }, ranges: rangesOf(chart, panned) })
+}
+
+// Rounding can change the last digits of an end that is already at a limit, by as
+// much as the larger end of the scale makes it. The tolerance stays that small
+// because a scale of timestamps has large values and may show a range of
+// milliseconds.
+function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
+  const tolerance = Math.max(Math.abs(before.min), Math.abs(before.max)) * Number.EPSILON * 8
+  return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
+}
+
+/**
+ * Pans for the wheel, which has to know whether the chart used the scrolled
+ * distance or the page should get it:
+ * - `'moved'`: a scale moved, and `onPan` was called
+ * - `'waiting'`: nothing moved yet, but will once more distance has added up
+ * - `'stuck'`: no scale can move that way
+ */
+export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): 'moved' | 'waiting' | 'stuck' {
+  const state = getState(chart)
+  const {
+    options: { pan: panOptions },
+    panDelta,
+  } = state
+  const before = scales.map(({ min, max }) => ({ min, max }))
+
+  const panned = panScales(chart, state, distance, scales, 'none')
+
+  if (scales.some((scale, i) => hasMoved(scale, before[i]))) {
+    const delta = { x: distance.x, y: distance.y }
+    panOptions?.onPan?.({ chart, trigger: 'wheel', delta, ranges: rangesOf(chart, panned) })
+    return 'moved'
+  }
+
+  // A scale that keeps a delta for later has not said that it is done. A step
+  // longer than the scale itself is not going to happen though, which lets the
+  // page go when a custom pan function never says so.
+  const waiting = scales.some((scale) => {
+    const horizontal = scale.isHorizontal()
+    const stored = panDelta[scale.id]
+    const asked = horizontal ? distance.x : distance.y
+    return !!asked && !!stored && Math.abs(stored) < (horizontal ? scale.width : scale.height)
+  })
+  return waiting ? 'waiting' : 'stuck'
 }
 
 export function getInitialScaleBounds(chart: Chart) {
