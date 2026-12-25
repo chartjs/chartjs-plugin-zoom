@@ -371,11 +371,15 @@ function panByWheel(chart: Chart, state: State, { x, y, point }: WheelPan): bool
   return true
 }
 
-const eitherWay = ({ deltaX, deltaY }: WheelEvent) => ({ deltaX: deltaX || deltaY, deltaY: deltaY || deltaX })
+// The larger of the two distances, for both directions.
+const eitherWay = ({ deltaX, deltaY }: WheelEvent) => {
+  const delta = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY
+  return { deltaX: delta, deltaY: delta }
+}
 
 // What the chart should move by, in pixels: the content goes against the
-// scroll, as that of a page does. Undefined if the event has nothing for the
-// directions that can be panned.
+// scroll, as that of a page does. Undefined if the event is for the page: it
+// cannot be split, so it goes where its larger part points.
 function wheelPanAmount(chart: Chart, event: WheelEvent, panOptions: PanOptions): WheelPan | undefined {
   const rect = chart.canvas.getBoundingClientRect()
   const point = { x: event.clientX - rect.left, y: event.clientY - rect.top }
@@ -388,8 +392,13 @@ function wheelPanAmount(chart: Chart, event: WheelEvent, panOptions: PanOptions)
   const oneWay = panOptions.wheel?.modifierKey === 'shift' && horizontal !== vertical
   const { deltaX, deltaY } = oneWay ? eitherWay(event) : event
 
-  const x = horizontal && deltaX ? -wheelDistance(deltaX, event.deltaMode, rect.width) : 0
-  const y = vertical && deltaY ? -wheelDistance(deltaY, event.deltaMode, rect.height) : 0
+  const usedX = horizontal ? deltaX : 0
+  const usedY = vertical ? deltaY : 0
+  if (Math.max(Math.abs(usedX), Math.abs(usedY)) < Math.max(Math.abs(deltaX), Math.abs(deltaY))) {
+    return
+  }
+  const x = usedX ? -wheelDistance(usedX, event.deltaMode, rect.width) : 0
+  const y = usedY ? -wheelDistance(usedY, event.deltaMode, rect.height) : 0
   return x || y ? { x, y, point } : undefined
 }
 

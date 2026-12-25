@@ -1,5 +1,5 @@
 import { finiteOrDefault, isNullOrUndef, isNumber, sign } from 'chart.js/helpers'
-import { hasRoomToPan, panFunctions, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
+import { panFunctions, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
 import { getState, type OriginalScaleLimits, type State, type UpdatedScaleLimits } from './state.js'
 import { directionEnabled, getEnabledScalesByPoint } from './utils.js'
 import type { Chart, Scale, UpdateMode } from 'chart.js'
@@ -391,8 +391,10 @@ export function pan(
   onPan?.({ chart, trigger, delta: { x, y }, ranges: rangesOf(chart, panned) })
 }
 
-// Rounding can change the last digits of an end that is already at a limit.
-const endMoved = (a: number, b: number) => Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * 1e-12
+// Rounding can change the last digit of an end that is already at a limit. The
+// tolerance stays that small because a scale of timestamps has large values and
+// may show a range of milliseconds.
+const endMoved = (a: number, b: number) => Math.abs(a - b) > Math.max(Math.abs(a), Math.abs(b)) * Number.EPSILON * 8
 
 /**
  * Pans for the wheel, which has to know whether the chart used the scrolled
@@ -404,7 +406,7 @@ const endMoved = (a: number, b: number) => Math.abs(a - b) > Math.max(Math.abs(a
 export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): 'moved' | 'waiting' | 'stuck' {
   const state = getState(chart)
   const {
-    options: { pan: panOptions, limits = {} },
+    options: { pan: panOptions },
     panDelta,
   } = state
   const before = scales.map(({ min, max }) => ({ min, max }))
@@ -417,22 +419,16 @@ export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): '
     return 'moved'
   }
 
-  let result: 'waiting' | 'stuck' = 'stuck'
-  for (const scale of scales) {
+  // A scale that keeps a delta for later has not said that it is done. A step
+  // longer than the scale itself is not going to happen though, which lets the
+  // page go when a custom pan function never says so.
+  const waiting = scales.some((scale) => {
     const horizontal = scale.isHorizontal()
     const stored = panDelta[scale.id]
-    if (!(horizontal ? distance.x : distance.y) || !stored) {
-      continue
-    }
-    if (!hasRoomToPan(scale, stored, limits)) {
-      panDelta[scale.id] = 0
-    } else if (Math.abs(stored) < (horizontal ? scale.width : scale.height)) {
-      // A step longer than the scale itself is not going to happen. This also
-      // lets the page go when a custom pan function never says it is done.
-      result = 'waiting'
-    }
-  }
-  return result
+    const asked = horizontal ? distance.x : distance.y
+    return !!asked && !!stored && Math.abs(stored) < (horizontal ? scale.width : scale.height)
+  })
+  return waiting ? 'waiting' : 'stuck'
 }
 
 export function getInitialScaleBounds(chart: Chart) {

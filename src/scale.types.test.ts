@@ -211,6 +211,24 @@ describe('scale.types', () => {
     })
   })
 
+  describe('panFunctions.category short of a step', () => {
+    const category = (min: number, max: number) => createScale({ min, max, type: 'category', labels: 20 })
+
+    it('should keep the delta while there are labels or limits left that way', () => {
+      expect(panFunctions.category(category(5, 11), -1, {})).toBe(false)
+      expect(panFunctions.category(category(5, 11), 1, {})).toBe(false)
+      expect(panFunctions.category(category(13, 19), 1, {})).toBe(false)
+      expect(panFunctions.category(category(0, 6), -1, {})).toBe(false)
+    })
+
+    it('should not keep it at the last or the first label, or at a limit', () => {
+      expect(panFunctions.category(category(13, 19), -1, {})).toBe(true)
+      expect(panFunctions.category(category(0, 6), 1, {})).toBe(true)
+      expect(panFunctions.category(category(5, 11), -1, { x: { max: 11 } })).toBe(true)
+      expect(panFunctions.category(category(5, 11), 1, { x: { min: 5 } })).toBe(true)
+    })
+  })
+
   describe('updateRange', () => {
     it('stores the new range in the scale options and in the state', () => {
       const scale = createScale({ min: 0, max: 100 })

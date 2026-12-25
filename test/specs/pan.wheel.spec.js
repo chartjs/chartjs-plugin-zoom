@@ -10,12 +10,11 @@ const points = [
   { x: 100, y: 100 },
 ]
 
-function createChart({ pan = {}, zoom, limits, scales, onClick } = {}) {
-  return acquireChart({
+function createChart({ pan = {}, zoom, limits, scales, fixture } = {}) {
+  const config = {
     type: 'scatter',
     data: { datasets: [{ data: points }] },
     options: {
-      onClick,
       scales: scales ?? { x: { min: 40, max: 60 }, y: { min: 40, max: 60 } },
       plugins: {
         zoom: {
@@ -25,7 +24,8 @@ function createChart({ pan = {}, zoom, limits, scales, onClick } = {}) {
         },
       },
     },
-  })
+  }
+  return acquireChart(config, fixture)
 }
 
 const labels = Array.from({ length: 20 }, (_, i) => `label ${i}`)
@@ -47,9 +47,8 @@ function wheel(chart, init) {
   return triggerWheelEvent(chart, { x: (left + right) / 2, y: (top + bottom) / 2, ...init })
 }
 
-async function wheelInOwnFrame(chart, init) {
+async function wheelThenFrame(chart, init) {
   const event = wheel(chart, init)
-  await nextFrame()
   await nextFrame()
   return event
 }
@@ -143,7 +142,7 @@ describe('pan with wheel', function () {
     })
 
     it('should treat a page as the size of the canvas', function () {
-      const chart = createChart()
+      const chart = createChart({ fixture: { canvas: { width: 600, height: 300 } } })
       const { width, height } = chart.canvas.getBoundingClientRect()
       const movedX = onX(chart, width)
       const movedY = onY(chart, height)
@@ -177,12 +176,55 @@ describe('pan with wheel', function () {
       })
     }
 
+    it('should find the scale under the pointer on a canvas away from the corner of the page', function () {
+      const chart = createChart({
+        pan: { scaleMode: 'y' },
+        fixture: { wrapper: { style: 'margin: 100px 0 0 200px' } },
+      })
+      const { y } = chart.scales
+
+      wheel(chart, { x: (y.left + y.right) / 2, y: (y.top + y.bottom) / 2, deltaX: 50, deltaY: 50 })
+
+      expectRange(chart, 'x', 40, 60)
+      expect(y.min).toBeLessThan(40)
+    })
+
+    it('should move only the scale under the pointer with scaleMode', function () {
+      const chart = createChart({
+        pan: { scaleMode: 'y' },
+        scales: {
+          x: { min: 40, max: 60 },
+          y: { min: 40, max: 60 },
+          y2: { axis: 'y', position: 'right', min: 40, max: 60 },
+        },
+      })
+      const { y } = chart.scales
+
+      wheel(chart, { x: (y.left + y.right) / 2, y: (y.top + y.bottom) / 2, deltaY: 50 })
+
+      expect(y.min).toBeLessThan(40)
+      expectRange(chart, 'y2', 40, 60)
+    })
+
+    for (const [mode, delta] of [
+      ['x', { deltaX: 3, deltaY: 100 }],
+      ['y', { deltaX: -100, deltaY: -3 }],
+    ]) {
+      it(`should leave an event that mostly goes across mode ${mode} to the page`, function () {
+        const chart = createChart({ pan: { mode } })
+
+        expect(wheel(chart, delta).defaultPrevented).toBe(false)
+        expectRange(chart, 'x', 40, 60)
+        expectRange(chart, 'y', 40, 60)
+      })
+    }
+
     for (const option of ['scaleMode', 'overScaleMode']) {
       it(`should follow ${option}`, async function () {
         const chart = createChart({ pan: { [option]: 'y' } })
         const { x, y } = chart.scales
 
-        await wheelInOwnFrame(chart, { x: (y.left + y.right) / 2, y: (y.top + y.bottom) / 2, deltaX: 50, deltaY: 50 })
+        await wheelThenFrame(chart, { x: (y.left + y.right) / 2, y: (y.top + y.bottom) / 2, deltaX: 50, deltaY: 50 })
 
         expectRange(chart, 'x', 40, 60)
         expect(y.min).toBeLessThan(40)
@@ -297,6 +339,20 @@ describe('pan with wheel', function () {
       })
     }
 
+    for (const delta of [
+      { deltaX: 10, deltaY: 100 },
+      { deltaX: 100, deltaY: 10 },
+    ]) {
+      it(`should move by the larger of ${delta.deltaX} and ${delta.deltaY} when there is one direction`, function () {
+        const chart = createChart({ pan: { ...pan, mode: 'x' } })
+        const moved = onX(chart, 100)
+
+        wheel(chart, { ...delta, shiftKey: true })
+
+        expectRange(chart, 'x', 40 + moved, 60 + moved)
+      })
+    }
+
     it('should keep the reported direction when both can be panned', function () {
       const chart = createChart({ pan })
 
@@ -337,7 +393,7 @@ describe('pan with wheel', function () {
         const onPan = vi.fn()
         const chart = createChart({ pan: { onPan }, limits, scales: { x: at, y: { min: 40, max: 60 } } })
 
-        const event = await wheelInOwnFrame(chart, delta)
+        const event = await wheelThenFrame(chart, delta)
 
         expect(event.defaultPrevented).toBe(false)
         expect(onPan).not.toHaveBeenCalled()
@@ -348,16 +404,38 @@ describe('pan with wheel', function () {
     it('should prevent the event that reaches a limit and not the next one', async function () {
       const chart = createChart({ limits, scales: { x: { min: 40, max: 60 }, y: { min: 1, max: 21 } } })
 
-      const toLimit = await wheelInOwnFrame(chart, { deltaY: 300 })
+      const toLimit = await wheelThenFrame(chart, { deltaY: 300 })
       expect(toLimit.defaultPrevented).toBe(true)
       expectRange(chart, 'y', 0, 20)
 
-      const past = await wheelInOwnFrame(chart, { deltaY: 300 })
+      const past = await wheelThenFrame(chart, { deltaY: 300 })
       expect(past.defaultPrevented).toBe(false)
 
-      const back = await wheelInOwnFrame(chart, { deltaY: -30 })
+      const back = await wheelThenFrame(chart, { deltaY: -30 })
       expect(back.defaultPrevented).toBe(true)
       expect(chart.scales.y.min).toBeGreaterThan(0)
+    })
+
+    it('should let the page go at a limit where rounding changes the other end', function () {
+      // 0.2 + (0.9 - 0.2) is not 0.9
+      const chart = createChart({
+        pan: { mode: 'x' },
+        limits: { x: { min: 0.2 } },
+        scales: { x: { min: 0.2, max: 0.9 }, y: {} },
+      })
+
+      expect(wheel(chart, { deltaX: -30 }).defaultPrevented).toBe(false)
+    })
+
+    it('should not let a waiting step in one direction take an event for the other', async function () {
+      const chart = createCategoryChart({ min: 5, max: 11, pan: { mode: 'xy' }, limits: { y: { min: 0, max: 19 } } })
+      chart.options.scales.y = { min: 0, max: 19 }
+      chart.update()
+
+      await wheelThenFrame(chart, { deltaX: 5 })
+      const event = await wheelThenFrame(chart, { deltaY: 50 })
+
+      expect(event.defaultPrevented).toBe(false)
     })
 
     it('should take an event that one of the directions can use', function () {
@@ -377,13 +455,13 @@ describe('pan with wheel', function () {
         scales: { x: {}, y: { type: 'logarithmic', min: 10, max: 1000 } },
       })
 
-      const event = await wheelInOwnFrame(chart, { deltaY: -30 })
+      const event = await wheelThenFrame(chart, { deltaY: -30 })
 
       expect(event.defaultPrevented).toBe(false)
       expectRange(chart, 'y', 10, 1000)
     })
 
-    it('should not take events for long for a pan function that never says it is done', function () {
+    it('should not take events for long for a pan function that never says it is done', async function () {
       const ZoomPlugin = Chart.registry.getPlugin('zoom')
       const original = ZoomPlugin.panFunctions.linear
       ZoomPlugin.panFunctions.linear = () => false
@@ -391,11 +469,12 @@ describe('pan with wheel', function () {
         const chart = createChart({ pan: { mode: 'y' } })
         const prevented = []
         for (let i = 0; i < 20; i++) {
-          prevented.push(wheel(chart, { deltaY: 100 }).defaultPrevented)
+          const event = await wheelThenFrame(chart, { deltaY: 100 })
+          prevented.push(event.defaultPrevented)
         }
 
         expect(prevented[0]).toBe(true)
-        expect(prevented.at(-1)).toBe(true)
+        expect(prevented.at(-1)).toBe(false)
       } finally {
         if (original) {
           ZoomPlugin.panFunctions.linear = original
@@ -414,13 +493,13 @@ describe('pan with wheel', function () {
       const delta = step / 4
 
       for (let i = 0; i < 4; i++) {
-        const event = await wheelInOwnFrame(chart, { deltaX: delta })
+        const event = await wheelThenFrame(chart, { deltaX: delta })
         expect(event.defaultPrevented).toBe(true)
       }
       expectRange(chart, 'x', 5, 11)
       expect(onPan).not.toHaveBeenCalled()
 
-      const event = await wheelInOwnFrame(chart, { deltaX: delta })
+      const event = await wheelThenFrame(chart, { deltaX: delta })
 
       expect(event.defaultPrevented).toBe(true)
       expectRange(chart, 'x', 6, 12)
@@ -438,20 +517,37 @@ describe('pan with wheel', function () {
         const short = chart.scales.x.width / 100
 
         for (let i = 0; i < 30; i++) {
-          const event = await wheelInOwnFrame(chart, { deltaX: sign * short })
+          const event = await wheelThenFrame(chart, { deltaX: sign * short })
           expect(event.defaultPrevented).toBe(false)
         }
-        const long = await wheelInOwnFrame(chart, { deltaX: sign * 300 })
+        const long = await wheelThenFrame(chart, { deltaX: sign * 300 })
 
         expect(long.defaultPrevented).toBe(false)
         expectRange(chart, 'x', at.min, at.max)
 
         // And the way back is still there.
-        const back = await wheelInOwnFrame(chart, { deltaX: -sign * 100 })
+        const back = await wheelThenFrame(chart, { deltaX: -sign * 100 })
         expect(back.defaultPrevented).toBe(true)
         expect(chart.scales.x.min).not.toBe(at.min)
       })
     }
+  })
+
+  describe('with large values', function () {
+    it('should see a pan of a fraction of a millisecond', function () {
+      const onPan = vi.fn()
+      const start = 1.7e12
+      const chart = createChart({
+        pan: { mode: 'x', onPan },
+        scales: { x: { type: 'linear', min: start, max: start + 100 }, y: {} },
+      })
+
+      const event = wheel(chart, { deltaX: 2 })
+
+      expect(chart.scales.x.min).toBeGreaterThan(start)
+      expect(event.defaultPrevented).toBe(true)
+      expect(onPan).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('with other scales that move in steps', function () {
@@ -466,11 +562,11 @@ describe('pan with wheel', function () {
         },
       })
 
-      const down = await wheelInOwnFrame(chart, { deltaY: 1000 })
+      const down = await wheelThenFrame(chart, { deltaY: 1000 })
       expect(down.defaultPrevented).toBe(true)
       expectRange(chart, 'y', 13, 19)
 
-      const past = await wheelInOwnFrame(chart, { deltaY: 1 })
+      const past = await wheelThenFrame(chart, { deltaY: 1 })
       expect(past.defaultPrevented).toBe(false)
     })
 
@@ -483,7 +579,7 @@ describe('pan with wheel', function () {
       const delta = chart.scales.x.width / 100
 
       for (let i = 0; i < 12; i++) {
-        const event = await wheelInOwnFrame(chart, { deltaX: delta })
+        const event = await wheelThenFrame(chart, { deltaX: delta })
         expect(event.defaultPrevented).toBe(true)
       }
 
@@ -521,6 +617,34 @@ describe('pan with wheel', function () {
       wheel(chart, { deltaY: 10 })
 
       expect(update).toHaveBeenCalledTimes(2)
+    })
+
+    it('should add up what is waiting in both directions', async function () {
+      const chart = createChart()
+      const moved = onX(chart, 10)
+
+      for (let i = 0; i < 4; i++) {
+        wheel(chart, { deltaX: 10 })
+      }
+      await nextFrame()
+
+      expect(chart.scales.x.min).toBeCloseTo(40 + 4 * moved, 1)
+    })
+
+    it('should not keep what was waiting when turned off and on again', async function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { onPan } })
+
+      wheel(chart, { deltaY: 10 })
+      wheel(chart, { deltaY: 10 })
+      for (const enabled of [false, true]) {
+        chart.options.plugins.zoom.pan.wheel.enabled = enabled
+        chart.update()
+      }
+      wheel(chart, { deltaY: 10 })
+      await nextFrame()
+
+      expect(onPan).toHaveBeenCalledTimes(2)
     })
 
     it('should decide afresh after a frame that moved nothing', async function () {
@@ -620,13 +744,33 @@ describe('pan with wheel', function () {
       const chart = createChart({ pan: { onPanComplete } })
 
       for (let i = 0; i < 4; i++) {
-        await wheelInOwnFrame(chart, { deltaY: 10 })
+        await wheelThenFrame(chart, { deltaY: 10 })
       }
       expect(onPanComplete).not.toHaveBeenCalled()
       await delay(400)
 
       expect(onPanComplete).toHaveBeenCalledTimes(1)
       expect(onPanComplete).toHaveBeenCalledWith({ chart })
+    })
+
+    it('should not call onPanComplete while a category scale is still being scrolled', async function () {
+      const onPanComplete = vi.fn()
+      const chart = createCategoryChart({ min: 0, max: 6, pan: { onPanComplete } })
+      const step = chart.scales.x.width / 10
+
+      await wheelThenFrame(chart, { deltaX: step * 1.2 })
+      for (let i = 0; i < 4; i++) {
+        await delay(100)
+        await wheelThenFrame(chart, { deltaX: step / 20 })
+      }
+      expect(onPanComplete).not.toHaveBeenCalled()
+      await delay(350)
+      expect(onPanComplete).toHaveBeenCalledTimes(1)
+
+      // A later scroll that moves nothing is not another pan.
+      await wheelThenFrame(chart, { deltaX: step / 20 })
+      await delay(350)
+      expect(onPanComplete).toHaveBeenCalledTimes(1)
     })
 
     it('should not call onPanComplete when nothing was panned', async function () {
