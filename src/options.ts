@@ -34,6 +34,15 @@ export interface WheelOptions {
   speed?: number
 
   /**
+   * Time in milliseconds without a zoom by the wheel after which `onZoomComplete`
+   * is called. With `0` it is called as soon as an update is done, and updates
+   * that follow each other without a pause can share one call.
+   *
+   * @default 250
+   */
+  completeDelay?: number
+
+  /**
    * Modifier key required for zooming with mouse
    */
   modifierKey?: ModifierKey | null
