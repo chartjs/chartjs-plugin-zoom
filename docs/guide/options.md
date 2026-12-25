@@ -34,7 +34,7 @@ export const chart = new Chart('id', {
 | ---- | ---- | ------- | ----------
 | `enabled` | `boolean` | `false` | Enable panning
 | `mode` | `'x'`\|`'y'`\|`'xy'` | `'xy'` | Allowed panning directions
-| `modifierKey` | `'ctrl'`\|`'alt'`\|`'shift'`\|`'meta'` | `null` |  Modifier key required for panning with mouse
+| `modifierKey` | `'ctrl'`\|`'alt'`\|`'shift'`\|`'meta'` | `null` |  Modifier key required for dragging to pan with the mouse
 | `button` | `'left'`\|`'middle'`\|`'right'` | `'left'` | Mouse button that pans. Touch and pen input always pan. With `'right'` the context menu of the canvas is turned off, and with `'middle'` the browser's autoscroll
 | `scaleMode` | `'x'`\|`'y'`\|`'xy'` | `undefined` | Enable panning over a scale for that axis (regardless of mode)
 | `overScaleMode` | `'x'`\|`'y'`\|`'xy'` | `undefined` | Enable panning over a scale for that axis (but only if mode is also enabled), and disables panning along that axis otherwise. Deprecated.
@@ -61,10 +61,10 @@ See [panning with the wheel](#panning-with-the-wheel).
 
 ### Panning with the wheel
 
-With `pan.wheel.enabled`, a horizontal scroll (`deltaX`) pans the horizontal scales and a vertical one (`deltaY`) the vertical scales, by the scrolled distance: scrolling down shows what is below. `pan.mode` and `pan.scaleMode` apply at the position of the pointer, as for a drag. `pan.modifierKey` and `pan.threshold` do not apply to the wheel.
+With `pan.wheel.enabled`, a horizontal scroll (`deltaX`) pans the horizontal scales and a vertical one (`deltaY`) the vertical scales, by the scrolled distance: scrolling down shows what is below. `pan.mode` and `pan.scaleMode` apply at the position of the pointer, as for a drag. `pan.modifierKey`, `pan.button` and `pan.threshold` do not apply to the wheel.
 
 ```js
-const options = {
+const zoomPluginOptions = {
   pan: {enabled: true, mode: 'y', wheel: {enabled: true}},
   zoom: {wheel: {enabled: true, modifierKey: 'ctrl'}, mode: 'y'},
   limits: {y: {min: 'original', max: 'original'}}
@@ -82,9 +82,11 @@ With the ctrl key down, the wheel zooms the page in a browser, and a pinch on a 
 
 Some browsers report shift and the wheel as a horizontal scroll and others as a vertical one. With `modifierKey: 'shift'` and only one direction that can be panned, both move the chart in that direction.
 
+An event cannot be split between the chart and the page. One whose larger part is along a direction that cannot be panned is left to the page, so a slightly slanted swipe still scrolls it. Otherwise the chart takes the whole event if any scale can use it.
+
 **Scrolling the page.** The chart takes an event away from the page only when it can move that way. At the end of a category scale or at a [limit](#limits), and for a direction that cannot be panned, the page scrolls as usual. A scale without limits has no end unless it is a category scale, so set `limits` to let the page scroll on past the data. An event that can no longer be cancelled, because the page is already scrolling, does not pan.
 
-**Callbacks.** As with wheel zoom, the first event is applied at once and the ones that follow before the next animation frame together in that frame, so `onPan` is called once per frame, with the trigger `'wheel'`. `onPanComplete` is called once, 250 ms after the last wheel event that panned. `onPanStart` and `onPanRejected` are not called for the wheel, and `chart.isZoomingOrPanning()` stays `false`.
+**Callbacks.** As with wheel zoom, the first event is applied at once and the ones that follow before the next animation frame together in that frame, so `onPan` is called at most once per frame, for a frame that moved a scale, with the trigger `'wheel'`. `onPanComplete` is called once, 250 ms after the last wheel event that panned. `onPanStart` and `onPanRejected` are not called for the wheel, and `chart.isZoomingOrPanning()` stays `false`.
 
 ## Zoom
 
