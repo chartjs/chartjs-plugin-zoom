@@ -13,6 +13,7 @@ export function triggerWheelEvent(chart, init = {}) {
   )
 
   node.dispatchEvent(event)
+  return event
 }
 
 export function dispatchMouseEvent(chart, type, pt, init = {}) {

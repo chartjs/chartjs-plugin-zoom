@@ -122,6 +122,7 @@ export default defineConfigWithTheme<ChartjsThemeConfig>({
           items: [
             { text: 'Pan Region', link: '/samples/pan/region' },
             { text: 'Pan Toggle', link: '/samples/pan/toggle' },
+            { text: 'Pan with the Wheel', link: '/samples/pan/wheel' },
           ],
         },
         { text: 'Fetch Data', link: '/samples/fetch-data' },
