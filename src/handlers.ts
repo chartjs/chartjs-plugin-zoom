@@ -1,5 +1,5 @@
 import { directionEnabled, debounce, keyNotPressed, getModifierKey, keyPressed } from './utils'
-import { zoom, zoomRect } from './core'
+import { clearHover, zoom, zoomRect } from './core'
 import { getRelativePosition, _isPointInArea, requestAnimFrame } from 'chart.js/helpers'
 import { getState, type HandlerFunctions, type HandlerName, type State, type WheelZoom } from './state'
 import type { Chart, ChartArea } from 'chart.js'
@@ -44,6 +44,9 @@ function addHandler<T extends Event>(
 export function mouseMove(chart: Chart, event: MouseEvent) {
   const state = getState(chart)
   if (state.dragStart) {
+    if (!state.dragging) {
+      clearHover(chart)
+    }
     state.dragging = true
     state.dragEnd = event
     chart.draw()
@@ -287,7 +290,12 @@ function zoomByWheel(chart: Chart, state: State, amount: WheelZoom) {
   zoom(chart, amount, 'zoom', 'wheel')
   // Where there is no window, the helper calls back at once and returns
   // nothing, so every event zooms right away.
-  state.wheelFrame = requestAnimFrame(() => {
+  //
+  // Where there is a window, the helper is window.requestAnimationFrame
+  // itself, which throws unless called on the window. The UMD bundle calls it
+  // as a method of Chart.helpers, so it is called on globalThis explicitly:
+  // the window in a browser, and defined where there is none.
+  state.wheelFrame = requestAnimFrame.call(globalThis, () => {
     const pending = state.wheelZoom
     state.wheelFrame = state.wheelZoom = undefined
     if (pending) {
