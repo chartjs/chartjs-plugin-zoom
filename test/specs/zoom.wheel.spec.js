@@ -562,7 +562,7 @@ describe('zoom with wheel', function () {
         await vi.waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
       })
 
-      it('should be called after each update when the completeDelay is 0, the last one too', async function () {
+      it('should be called without waiting when the completeDelay is 0, after the last zoom too', async function () {
         const zoomSpy = vi.fn()
         const zoomsBeforeComplete = []
         const completeSpy = vi.fn(() => zoomsBeforeComplete.push(zoomSpy.mock.calls.length))
@@ -588,6 +588,28 @@ describe('zoom with wheel', function () {
         } finally {
           vi.useRealTimers()
         }
+      })
+
+      it('should count the completeDelay from the end of a slow zoom', async function () {
+        let zoomed, completed
+        const { chart, wheelEv } = createChart({
+          wheel: { enabled: true, completeDelay: 50 },
+          onZoom() {
+            const start = performance.now()
+            while (performance.now() - start < 100) {
+              // Busy, as the update of a large chart would be.
+            }
+            zoomed = performance.now()
+          },
+          onZoomComplete() {
+            completed = performance.now()
+          },
+        })
+
+        triggerWheelEvent(chart, wheelEv)
+        await settle()
+
+        expect(completed - zoomed).toBeGreaterThanOrEqual(40)
       })
 
       it('should not be called for a chart that was destroyed in the meantime', async function () {

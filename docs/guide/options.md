@@ -69,7 +69,7 @@ export const chart = new Chart('id', {
 | `enabled` | `boolean` | `false` | Enable zooming via mouse wheel
 | `speed` | `number` | `0.1` | Factor of zoom speed applied per notch of a mouse wheel
 | `modifierKey` | `'ctrl'`\|`'alt'`\|`'shift'`\|`'meta'` | `null` |  Modifier key required for zooming via mouse wheel
-| `completeDelay` | `number` | `250` | Time in milliseconds without a zoom by the wheel after which `onZoomComplete` is called. With `0` there is no waiting: it is called after each chart update the wheel makes
+| `completeDelay` | `number` | `250` | Time in milliseconds without a zoom by the wheel after which `onZoomComplete` is called. With `0` there is no waiting: it is called as soon as an update is done, and updates that follow each other without a pause can share one call
 
 The first wheel event zooms at once. The events that follow it before the next animation frame are applied together in that frame, around the position of the latest one, so a stream of events updates the chart, and calls `onZoom`, once per frame. `onZoomComplete` is called once no update has followed for `completeDelay` milliseconds.
 

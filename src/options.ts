@@ -34,7 +34,8 @@ export interface WheelOptions {
 
   /**
    * Time in milliseconds without a zoom by the wheel after which `onZoomComplete`
-   * is called. With `0` it is called after each chart update the wheel makes.
+   * is called. With `0` it is called as soon as an update is done, and updates
+   * that follow each other without a pause can share one call.
    *
    * @default 250
    */

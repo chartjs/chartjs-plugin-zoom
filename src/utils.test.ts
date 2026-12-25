@@ -83,12 +83,17 @@ describe('utils', () => {
     })
 
     it('returns the delay', () => {
-      expect(debounce(() => undefined, 250)()).toBe(250)
+      const debounced = debounce(
+        () => undefined,
+        () => 250
+      )
+
+      expect(debounced()).toBe(250)
     })
 
     it('calls the function once, after the delay has passed since the last call', () => {
       const fn = vi.fn()
-      const debounced = debounce(fn, 100)
+      const debounced = debounce(fn, () => 100)
 
       debounced()
       vi.advanceTimersByTime(60)
@@ -102,7 +107,7 @@ describe('utils', () => {
       expect(fn).toHaveBeenCalledTimes(1)
     })
 
-    it('reads a delay given as a function on every call', () => {
+    it('reads the delay on every call', () => {
       let delay = 100
       const debounced = debounce(
         () => undefined,
