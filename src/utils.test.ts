@@ -101,6 +101,18 @@ describe('utils', () => {
 
       expect(fn).toHaveBeenCalledTimes(1)
     })
+
+    it('reads a delay given as a function on every call', () => {
+      let delay = 100
+      const debounced = debounce(
+        () => undefined,
+        () => delay
+      )
+
+      expect(debounced()).toBe(100)
+      delay = 200
+      expect(debounced()).toBe(200)
+    })
   })
 
   describe('getEnabledScalesByPoint', () => {

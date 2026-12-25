@@ -50,7 +50,7 @@ const onComplete: GenericEvent = ({ chart }) => chart.update()
 const onRejected: RejectEvent<GestureEvent> = ({ event }) => event.center
 const onStart: RejectableStartEvent<Event> = ({ point }) => point.x > 0
 
-const wheel: WheelOptions = { enabled: true, modifierKey }
+const wheel: WheelOptions = { enabled: true, modifierKey, completeDelay: 0 }
 const drag: DragOptions = { enabled: true, drawTime }
 const pinch: PinchOptions = { enabled: true }
 const zoom: ZoomOptions = { wheel, drag, pinch, mode: modeOption }

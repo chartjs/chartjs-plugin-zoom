@@ -34,12 +34,14 @@ function directionsEnabled(mode: ModeOption | undefined, chart: Chart) {
   return { x: false, y: false }
 }
 
-export function debounce(fn: () => void, delay: number | undefined) {
+/** A `delay` given as a function is read every time the timer is started. */
+export function debounce(fn: () => void, delay: number | undefined | (() => number | undefined)) {
   let timeout: number | NodeJS.Timeout
   return function () {
+    const wait = typeof delay === 'function' ? delay() : delay
     clearTimeout(timeout)
-    timeout = setTimeout(fn, delay)
-    return delay
+    timeout = setTimeout(fn, wait)
+    return wait
   }
 }
 

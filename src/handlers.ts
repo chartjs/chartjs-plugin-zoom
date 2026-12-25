@@ -288,6 +288,9 @@ function cancelWheelFrame(state: State) {
 // update per frame.
 function zoomByWheel(chart: Chart, state: State, amount: WheelZoom) {
   zoom(chart, amount, 'zoom', 'wheel')
+  // Started here and not by the event, so that the call follows the zoom also
+  // when the zoom waits for a frame that is further away than the delay.
+  state.completeWheelZoom?.()
   // Where there is no window, the helper calls back at once and returns
   // nothing, so every event zooms right away.
   //
@@ -348,8 +351,6 @@ export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasEle
   }
 
   queueWheelZoom(chart, state, amount)
-
-  state.completeWheelZoom?.()
 }
 
 export function addListeners(chart: Chart, options: ZoomPluginOptions) {
@@ -363,12 +364,15 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
     addHandler(chart, canvas, 'wheel', wheel)
     const state = getState(chart)
     // Made once: every zoom updates the chart, which brings us back here.
-    state.completeWheelZoom ||= debounce(() => {
-      // Not for a chart that has been destroyed in the meantime.
-      if (chart.canvas) {
-        state.options.zoom?.onZoomComplete?.({ chart })
-      }
-    }, 250)
+    state.completeWheelZoom ||= debounce(
+      () => {
+        // Not for a chart that has been destroyed in the meantime.
+        if (chart.canvas) {
+          state.options.zoom?.onZoomComplete?.({ chart })
+        }
+      },
+      () => state.options.zoom?.wheel?.completeDelay
+    )
   } else {
     cancelWheelFrame(getState(chart))
     removeHandler(chart, 'wheel')

@@ -42,7 +42,7 @@ export interface State {
   /** The frame in which the wheel events that came after the last zoom are applied. */
   wheelFrame?: number
   wheelZoom?: WheelZoom
-  /** Calls `onZoomComplete` once the wheel has been still for a while. */
+  /** Calls `onZoomComplete` once the wheel has been still for `zoom.wheel.completeDelay`. */
   completeWheelZoom?: () => void
 }
 

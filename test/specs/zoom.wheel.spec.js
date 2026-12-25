@@ -535,6 +535,61 @@ describe('zoom with wheel', function () {
         expect(oldSpy).not.toHaveBeenCalled()
       })
 
+      it('should be called after the completeDelay', async function () {
+        const completeSpy = vi.fn()
+        const { chart, wheelEv } = createChart({
+          wheel: { enabled: true, completeDelay: 600 },
+          onZoomComplete: completeSpy,
+        })
+
+        triggerWheelEvent(chart, wheelEv)
+        await settle()
+
+        expect(completeSpy).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
+      })
+
+      it('should use a completeDelay that an options update has set', async function () {
+        const completeSpy = vi.fn()
+        const { chart, wheelEv } = createChart({ onZoomComplete: completeSpy })
+
+        chart.options.plugins.zoom.zoom.wheel.completeDelay = 600
+        chart.update()
+        triggerWheelEvent(chart, wheelEv)
+        await settle()
+
+        expect(completeSpy).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(completeSpy).toHaveBeenCalledTimes(1))
+      })
+
+      it('should be called after each update when the completeDelay is 0, the last one too', async function () {
+        const zoomSpy = vi.fn()
+        const zoomsBeforeComplete = []
+        const completeSpy = vi.fn(() => zoomsBeforeComplete.push(zoomSpy.mock.calls.length))
+        const { chart, wheelEv } = createChart({
+          wheel: { enabled: true, completeDelay: 0 },
+          onZoom: zoomSpy,
+          onZoomComplete: completeSpy,
+        })
+        // Faked so that the timer is sure to run before the next frame.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+        try {
+          for (let i = 0; i < 3; i++) {
+            triggerWheelEvent(chart, wheelEv)
+          }
+          expect(completeSpy).not.toHaveBeenCalled()
+          vi.advanceTimersByTime(1)
+          // One zoom at once, and one in the frame for the two events that wait.
+          await nextFrame()
+          vi.advanceTimersByTime(1)
+
+          expect(zoomsBeforeComplete).toEqual([1, 2])
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
       it('should not be called for a chart that was destroyed in the meantime', async function () {
         const completeSpy = vi.fn()
         const { chart, wheelEv } = createChart({ onZoomComplete: completeSpy })

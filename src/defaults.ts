@@ -12,6 +12,7 @@ export const defaults: ZoomPluginOptions = {
     wheel: {
       enabled: false,
       speed: 0.1,
+      completeDelay: 250,
       modifierKey: null,
     },
     drag: {

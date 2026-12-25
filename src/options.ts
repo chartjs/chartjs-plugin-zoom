@@ -33,6 +33,14 @@ export interface WheelOptions {
   speed?: number
 
   /**
+   * Time in milliseconds without a zoom by the wheel after which `onZoomComplete`
+   * is called. With `0` it is called after each chart update the wheel makes.
+   *
+   * @default 250
+   */
+  completeDelay?: number
+
+  /**
    * Modifier key required for zooming with mouse
    */
   modifierKey?: ModifierKey | null
