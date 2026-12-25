@@ -1,6 +1,6 @@
 import { Chart } from 'chart.js'
 import { acquireChart } from 'chartjs-test-utils'
-import { nextFrame, triggerWheelEvent } from '../utils.js'
+import { nextFrame, simulatePan, triggerWheelEvent } from '../utils.js'
 
 const LINES = 1
 const PAGES = 2
@@ -825,6 +825,129 @@ describe('pan with wheel', function () {
       expect(onPanStart).not.toHaveBeenCalled()
       expect(onPanRejected).not.toHaveBeenCalled()
       expect(chart.isZoomingOrPanning()).toBe(false)
+    })
+  })
+  describe('what onPan is told', function () {
+    const rangeOf = (chart, id) => ({ min: chart.scales[id].min, max: chart.scales[id].max })
+
+    it('should name the wheel, and give the distance and the resulting ranges', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { onPan } })
+
+      wheel(chart, { deltaX: 30 })
+
+      expect(onPan).toHaveBeenCalledTimes(1)
+      expect(onPan).toHaveBeenCalledWith({
+        chart,
+        trigger: 'wheel',
+        delta: { x: -30, y: 0 },
+        ranges: { x: rangeOf(chart, 'x') },
+      })
+    })
+
+    it('should give the distance in the direction a drag gives it', function () {
+      const dragged = vi.fn()
+      const wheeled = vi.fn()
+      const byDrag = createChart({ pan: { mode: 'x', threshold: 0, onPan: dragged } })
+      const byWheel = createChart({ pan: { mode: 'x', onPan: wheeled } })
+
+      simulatePan(byDrag, { deltaX: -100, deltaY: 0, steps: 1 })
+      wheel(byWheel, { deltaX: 100 })
+
+      expect(wheeled.mock.calls[0][0].delta).toEqual(dragged.mock.calls[0][0].delta)
+      expect(wheeled.mock.calls[0][0].ranges.x.min).toBeCloseTo(dragged.mock.calls[0][0].ranges.x.min, 8)
+      expect(wheeled.mock.calls[0][0].ranges.x.max).toBeCloseTo(dragged.mock.calls[0][0].ranges.x.max, 8)
+    })
+
+    it('should add up the distance of the events that are applied together', async function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { onPan } })
+
+      for (const deltaY of [10, 20, 30]) {
+        wheel(chart, { deltaY })
+      }
+      await nextFrame()
+
+      expect(onPan.mock.calls.map(([context]) => context.delta)).toEqual([
+        { x: 0, y: -10 },
+        { x: 0, y: -50 },
+      ])
+      expect(onPan.mock.calls[1][0].ranges).toEqual({ y: rangeOf(chart, 'y') })
+    })
+
+    it('should give the ranges with the limits applied', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { mode: 'x', onPan }, limits: { x: { min: 0, max: 65 } } })
+
+      wheel(chart, { deltaX: 1000 })
+
+      const context = onPan.mock.calls[0][0]
+      expect(context.delta).toEqual({ x: -1000, y: 0 })
+      expect(context.ranges).toEqual({ x: { min: 45, max: 65 } })
+    })
+
+    it('should list a scale at its limit along with one that moved, as pan() does', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { onPan }, limits: { x: { min: 40, max: 60 } } })
+
+      wheel(chart, { deltaX: 30, deltaY: 30 })
+
+      const { ranges } = onPan.mock.calls[0][0]
+      expect(ranges).toEqual({ x: { min: 40, max: 60 }, y: rangeOf(chart, 'y') })
+    })
+
+    it('should keep two charts in step without them answering each other', async function () {
+      const charts = []
+      const calls = []
+      // The handler of the documentation.
+      function sync({ chart, trigger, ranges }) {
+        calls.push([charts.indexOf(chart), trigger])
+        if (trigger === 'api') {
+          return
+        }
+        for (const other of charts) {
+          if (other !== chart) {
+            for (const [scaleId, range] of Object.entries(ranges)) {
+              other.zoomScale(scaleId, range)
+            }
+          }
+        }
+      }
+      const options = { pan: { onPan: sync }, zoom: { onZoom: sync } }
+      charts.push(createChart(options), createChart(options))
+      const [first, second] = charts
+      const expectInStep = () => {
+        for (const id of ['x', 'y']) {
+          expectRange(second, id, first.scales[id].min, first.scales[id].max)
+        }
+      }
+
+      wheel(first, { deltaX: 30, deltaY: 20 })
+      wheel(first, { deltaX: 30 })
+      await nextFrame()
+      await nextFrame()
+
+      expect(first.scales.x.min).toBeGreaterThan(40)
+      expectInStep()
+      // Each pan of the first chart, and the zoom it made on the second for
+      // each scale of it.
+      expect(calls).toEqual([
+        [0, 'wheel'],
+        [1, 'api'],
+        [1, 'api'],
+        [0, 'wheel'],
+        [1, 'api'],
+      ])
+
+      calls.length = 0
+      wheel(second, { deltaY: -40 })
+      await nextFrame()
+
+      expectInStep()
+      expect(calls).toEqual([
+        [1, 'wheel'],
+        [0, 'api'],
+      ])
     })
   })
 })
