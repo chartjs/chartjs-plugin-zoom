@@ -70,7 +70,7 @@ Returns whether the chart has been zoomed or panned - i.e. whether the initial s
 
 ### `chart.isZoomingOrPanning(): boolean`
 
-Returns whether the user is currently in the middle of a drag operation or pan operation.
+Returns whether the user is currently in the middle of a drag operation or pan operation. It stays `false` while the wheel zooms or pans.
 
 ## Custom Scales
 

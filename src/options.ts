@@ -137,7 +137,7 @@ export interface ZoomOptions {
   onZoomComplete?: GenericEvent
 
   /**
-   * Function called when wheel input occurs without modifier key
+   * Function called when wheel input occurs without the modifier key and does not pan (see `pan.wheel`)
    */
   onZoomRejected?: RejectEvent<Event>
 
