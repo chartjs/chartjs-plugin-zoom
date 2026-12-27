@@ -117,7 +117,7 @@ The `drawTime` option for zooming determines where in the chart lifecycle the dr
 | ---- | ---- | -- | -----------
 | `chart` | `Chart` | both | The chart
 | `trigger` | `string` | both | What caused it. For a zoom `'wheel'`, `'drag'`, `'pinch'` or `'api'`, for a pan `'drag'` or `'api'`. `'api'` is a call from code, such as `chart.zoom()` or `chart.pan()`
-| `ranges` | `{[scaleId]: {min, max}}` | both | The scales the zoom or pan acted on, each with the range it has afterwards. Limits have been applied
+| `ranges` | `{[scaleId]: {min, max}}` | both | The scales the zoom or pan set a range on, each with the range it has afterwards. Limits have been applied. A scale a pan could not move is left out
 | `amount` | `{x, y, focalPoint}` | `onZoom` | The zoom factors that were asked for. Only present when zooming by a factor, which is with the wheel, a pinch or `chart.zoom()`; a drag zoom and `chart.zoomScale()` zoom to a range instead
 | `delta` | `{x, y}` | `onPan` | The distance in pixels the pan was asked for
 

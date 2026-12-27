@@ -125,8 +125,8 @@ export interface ZoomOptions {
   /**
    * Function called while the user is zooming.
    *
-   * `ranges` holds the scales the zoom acted on with the range each has after
-   * it. `amount` is what was asked for when zooming by a factor (the wheel, a
+   * `ranges` holds the scales the zoom set a range on with the range each has
+   * after it. `amount` is what was asked for when zooming by a factor (the wheel, a
    * pinch, `chart.zoom()`); a zoom to a rectangle or to a range has none.
    */
   onZoom?: (context: { chart: Chart; trigger: ZoomTrigger; ranges: ScaleRanges; amount?: ZoomFactors }) => void
@@ -187,7 +187,7 @@ export interface PanOptions {
    * Function called while the user is panning.
    *
    * `delta` is the distance in pixels the pan was asked for, and `ranges` holds
-   * the scales it acted on with the range each has after it.
+   * the scales it moved with the range each has after it.
    */
   onPan?: (context: { chart: Chart; trigger: PanTrigger; delta: Point; ranges: ScaleRanges }) => void
 
