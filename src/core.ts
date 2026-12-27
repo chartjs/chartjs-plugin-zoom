@@ -378,21 +378,13 @@ export function pan(
 
   storeOriginalScaleLimits(chart, state)
 
-  const xEnabled = x !== 0
-  const yEnabled = y !== 0
-
   const scales = enabledScales || Object.values(chart.scales)
 
   const panned: string[] = []
   for (const scale of scales) {
-    if (scale.isHorizontal() && xEnabled) {
-      if (setsRange(scale, state, () => panScale(scale, x, limits, state))) {
-        panned.push(scale.id)
-      }
-    } else if (!scale.isHorizontal() && yEnabled) {
-      if (setsRange(scale, state, () => panScale(scale, y, limits, state))) {
-        panned.push(scale.id)
-      }
+    const amount = scale.isHorizontal() ? x : y
+    if (amount !== 0 && setsRange(scale, state, () => panScale(scale, amount, limits, state))) {
+      panned.push(scale.id)
     }
   }
 
