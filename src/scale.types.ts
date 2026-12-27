@@ -262,6 +262,10 @@ function panCategoryScale(scale: Scale, delta: number, limits: LimitOptions) {
   const stepDelta = scaleLength(scale) / Math.max(range, 10)
   const stepSize = Math.round(Math.abs(delta / stepDelta))
   let applied
+  // A reversed scale has its labels in the opposite order along the pixels.
+  if (scale.options.reverse) {
+    delta = -delta
+  }
   if (delta < -stepDelta) {
     max = Math.min(max + stepSize, lastLabelIndex)
     min = range === 1 ? max : max - range
