@@ -55,6 +55,7 @@ const chart = new Chart('id', {
         zoom: {
           wheel: {
             enabled: true,
+            completeDelay: 500,
           },
           mode: 'x',
         },

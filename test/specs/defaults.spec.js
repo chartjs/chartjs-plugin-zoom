@@ -14,6 +14,7 @@ describe('defaults', function () {
       wheel: {
         enabled: false,
         speed: 0.1,
+        completeDelay: 250,
         modifierKey: null,
       },
       drag: {

@@ -12,7 +12,6 @@ export type HandlerFunctions = {
   mousedown: (chart: Chart, event: MouseEvent, options: ZoomPluginOptions) => void
   mousemove: (chart: Chart, event: MouseEvent, options: ZoomPluginOptions) => void
   mouseup: (chart: Chart, event: MouseEvent, options: ZoomPluginOptions) => void
-  onZoomComplete: ({ chart }: { chart: Chart }) => void
   wheel: (chart: Chart, event: WheelEvent) => void
 }
 export type HandlerName = keyof HandlerFunctions
@@ -43,6 +42,8 @@ export interface State {
   /** The frame in which the wheel events that came after the last zoom are applied. */
   wheelFrame?: number
   wheelZoom?: WheelZoom
+  /** Calls `onZoomComplete` once the wheel has been still for `zoom.wheel.completeDelay`. */
+  completeWheelZoom?: () => void
 }
 
 const chartStates = new WeakMap<Chart, State>()
