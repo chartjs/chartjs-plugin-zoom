@@ -1,4 +1,5 @@
 import { acquireChart } from 'chartjs-test-utils'
+import zoomPlugin from '../../src/index.umd'
 import { simulatePan, simulatePinch, triggerWheelEvent } from '../utils.js'
 
 describe('what onZoom and onPan are told', function () {
@@ -120,6 +121,29 @@ describe('what onZoom and onPan are told', function () {
 
       expect(onZoom).toHaveBeenCalledWith({ chart, trigger: 'api', ranges: { y: { min: 10, max: 40 } } })
     })
+
+    it('should list no scale when the minimum ranges rule out the zoom', function () {
+      const onZoom = vi.fn()
+      const chart = createChart(
+        { zoom: { mode: 'xy', onZoom }, limits: { x: { minRange: 200 }, y: { minRange: 20 } } },
+        { y: { max: 10 } }
+      )
+      const { left, right, top, bottom } = chart.chartArea
+
+      chart.zoomRect({ x: left + 10, y: top + 10 }, { x: right - 10, y: bottom - 10 })
+      chart.zoom(1.5)
+
+      expect(onZoom.mock.calls.map(([context]) => context.ranges)).toEqual([{}, {}])
+    })
+
+    it('should list a scale that a zoom at the limits sets the same range on', function () {
+      const onZoom = vi.fn()
+      const chart = createChart({ zoom: { mode: 'x', onZoom }, limits: { x: { min: 0, max: 100 } } })
+
+      chart.zoom({ x: 0.5 })
+
+      expect(onZoom.mock.calls[0][0].ranges).toEqual({ x: { min: 0, max: 100 } })
+    })
   })
 
   describe('onPan', function () {
@@ -159,6 +183,26 @@ describe('what onZoom and onPan are told', function () {
 
       expect(onPan).toHaveBeenCalledWith({ chart, trigger: 'api', delta: { x: -20, y: 0 }, ranges: {} })
     })
+
+    for (const bound of ['min', 'max']) {
+      it(`should list a scale whose custom pan function writes only the ${bound} option`, function () {
+        const onPan = vi.fn()
+        const chart = createChart({ pan: { enabled: true, mode: 'x', onPan } })
+        zoomPlugin.panFunctions.linear = (scale) => {
+          scale.options[bound] = 50
+          return true
+        }
+
+        try {
+          chart.pan({ x: -20 })
+        } finally {
+          delete zoomPlugin.panFunctions.linear
+        }
+
+        expect(chart.scales.x[bound]).toBe(50)
+        expect(onPan.mock.calls[0][0].ranges).toEqual(rangesOf(chart, 'x'))
+      })
+    }
 
     it('should list a category scale once small pans have added up to a step', function () {
       const onPan = vi.fn()

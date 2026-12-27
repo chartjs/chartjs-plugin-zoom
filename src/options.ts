@@ -187,7 +187,8 @@ export interface PanOptions {
    * Function called while the user is panning.
    *
    * `delta` is the distance in pixels the pan was asked for, and `ranges` holds
-   * the scales it moved with the range each has after it.
+   * the scales the pan set a range on with the range each has
+   * after it.
    */
   onPan?: (context: { chart: Chart; trigger: PanTrigger; delta: Point; ranges: ScaleRanges }) => void
 
