@@ -8,23 +8,7 @@ import { nextFrame, simulatePan, triggerWheelEvent } from '../utils.js'
 describe('fixed in Chart.js', function () {
   // Fixed by https://github.com/chartjs/Chart.js/pull/12666
   describe('pan during an animation', function () {
-    const points = Array.from({ length: 11 }, (_, i) => ({ x: i, y: i * 10 }))
-
     let chart
-
-    function createChart() {
-      return acquireChart({
-        type: 'line',
-        data: { datasets: [{ data: points.map((point) => ({ ...point })) }] },
-        options: {
-          animation: { duration: 500 },
-          scales: { x: { type: 'linear' }, y: { type: 'linear', min: -100, max: 200 } },
-          plugins: {
-            zoom: { pan: { enabled: true, mode: 'xy' }, zoom: { mode: 'xy', wheel: { enabled: true } } },
-          },
-        },
-      })
-    }
 
     const settled = () => expect.poll(() => animator.running(chart), { timeout: 3000 }).toBe(false)
 
@@ -47,7 +31,17 @@ describe('fixed in Chart.js', function () {
     }
 
     beforeEach(async function () {
-      chart = createChart()
+      chart = acquireChart({
+        type: 'line',
+        data: { datasets: [{ data: Array.from({ length: 11 }, (_, i) => ({ x: i, y: i * 10 })) }] },
+        options: {
+          animation: { duration: 500 },
+          scales: { x: { type: 'linear' }, y: { type: 'linear', min: -100, max: 200 } },
+          plugins: {
+            zoom: { pan: { enabled: true, mode: 'xy' }, zoom: { mode: 'xy', wheel: { enabled: true } } },
+          },
+        },
+      })
       await settled()
     })
 
@@ -56,7 +50,9 @@ describe('fixed in Chart.js', function () {
       chart.update()
       await midAnimation()
 
+      const { min } = chart.scales.x
       chart.pan({ x: -30, y: 40 })
+      expect(chart.scales.x.min).toBeGreaterThan(min)
       await settled()
 
       expect(distanceFromScales()).toBeLessThan(1)
@@ -70,7 +66,9 @@ describe('fixed in Chart.js', function () {
       })
       await midAnimation()
 
+      const { min } = chart.scales.x
       simulatePan(chart, { deltaX: -60 })
+      expect(chart.scales.x.min).toBeGreaterThan(min)
       await settled()
 
       expect(distanceFromScales()).toBeLessThan(1)
@@ -81,7 +79,9 @@ describe('fixed in Chart.js', function () {
       chart.resetZoom()
       await midAnimation()
 
+      const { min } = chart.scales.x
       simulatePan(chart, { deltaX: -60 })
+      expect(chart.scales.x.min).toBeGreaterThan(min)
       await settled()
 
       expect(distanceFromScales()).toBeLessThan(1)
@@ -100,6 +100,7 @@ describe('fixed in Chart.js', function () {
     for (let i = 0; i < 8; i++) {
       chart.zoom(1.2)
     }
+    expect(chart.scales.y.max - chart.scales.y.min).toBeLessThan(60)
     // zoom(1.2) keeps 0.8 of the range, so zoom(0.75) is its inverse: 1.25 of it.
     for (let i = 0; i < 8; i++) {
       chart.zoom(0.75)
