@@ -58,7 +58,7 @@ const wheel: WheelOptions = { enabled: true, modifierKey, completeDelay: 0 }
 const drag: DragOptions = { enabled: true, drawTime }
 const pinch: PinchOptions = { enabled: true }
 const zoom: ZoomOptions = { wheel, drag, pinch, mode: modeOption }
-const panWheel: PanWheelOptions = { enabled: true, modifierKey }
+const panWheel: PanWheelOptions = { enabled: true, modifierKey, completeDelay: 0 }
 const pan: PanOptions = {
   enabled: true,
   button,

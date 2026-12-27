@@ -160,6 +160,15 @@ export interface PanWheelOptions {
   enabled?: boolean
 
   /**
+   * Time in milliseconds without panning by the wheel after which `onPanComplete`
+   * is called. With `0` it is called as soon as an update is done, and updates
+   * that follow each other without a pause can share one call.
+   *
+   * @default 250
+   */
+  completeDelay?: number
+
+  /**
    * Modifier key required for panning with the wheel
    */
   modifierKey?: ModifierKey | null

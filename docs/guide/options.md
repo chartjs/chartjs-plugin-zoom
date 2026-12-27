@@ -47,6 +47,7 @@ export const chart = new Chart('id', {
 | ---- | -----| ------- | -----------
 | `enabled` | `boolean` | `false` | Enable panning with the mouse wheel or a touchpad. Requires `pan.enabled`
 | `modifierKey` | `'ctrl'`\|`'alt'`\|`'shift'`\|`'meta'` | `null` |  Modifier key required for panning with the wheel
+| `completeDelay` | `number` | `250` | Time in milliseconds without panning by the wheel after which `onPanComplete` is called. With `0` there is no waiting: it is called as soon as an update is done, and updates that follow each other without a pause can share one call
 
 See [panning with the wheel](#panning-with-the-wheel).
 
@@ -86,7 +87,7 @@ An event cannot be split between the chart and the page. One whose larger part i
 
 **Scrolling the page.** The chart takes an event away from the page only when it can move that way. At the end of a category scale or at a [limit](#limits), and for a direction that cannot be panned, the page scrolls as usual. A scale without limits has no end unless it is a category scale, so set `limits` to let the page scroll on past the data. An event that can no longer be cancelled, because the page is already scrolling, does not pan.
 
-**Callbacks.** As with wheel zoom, the first event is applied at once and the ones that follow before the next animation frame together in that frame, so `onPan` is called at most once per frame, for a frame that moved a scale, with the trigger `'wheel'`. `onPanComplete` is called once, 250 ms after the last wheel event that panned. `onPanStart` and `onPanRejected` are not called for the wheel, and `chart.isZoomingOrPanning()` stays `false`.
+**Callbacks.** As with wheel zoom, the first event is applied at once and the ones that follow before the next animation frame together in that frame, so `onPan` is called at most once per frame, for a frame that moved a scale, with the trigger `'wheel'`. `onPanComplete` is called once the wheel has not panned for `completeDelay` milliseconds, if a wheel event has moved a scale. Distance that is still adding up to the next label of a category scale counts as panning. `onPanStart` and `onPanRejected` are not called for the wheel, and `chart.isZoomingOrPanning()` stays `false`.
 
 ## Zoom
 

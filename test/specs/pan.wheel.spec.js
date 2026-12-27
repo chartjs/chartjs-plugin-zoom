@@ -581,6 +581,47 @@ describe('pan with wheel', function () {
     })
   })
 
+  describe('with a reversed category scale', function () {
+    for (const [name, deltaX, min, max] of [
+      ['right', 1, 2, 8],
+      ['left', -1, 8, 14],
+    ]) {
+      it(`should show what is to the ${name} of the view`, async function () {
+        const chart = createCategoryChart({ min: 5, max: 11 })
+        chart.options.scales.x.reverse = true
+        chart.update()
+        // Three labels.
+        const distance = (chart.scales.x.width / 10) * 3
+
+        const event = await wheelThenFrame(chart, { deltaX: deltaX * distance })
+
+        expect(event.defaultPrevented).toBe(true)
+        expectRange(chart, 'x', min, max)
+      })
+    }
+
+    for (const [name, at, sign] of [
+      ['the last label, on the left', { min: 13, max: 19 }, -1],
+      ['the first label, on the right', { min: 0, max: 6 }, 1],
+    ]) {
+      it(`should leave short and long distances to the page at ${name}`, async function () {
+        const chart = createCategoryChart(at)
+        chart.options.scales.x.reverse = true
+        chart.update()
+
+        for (const distance of [chart.scales.x.width / 100, 300]) {
+          const event = await wheelThenFrame(chart, { deltaX: sign * distance })
+          expect(event.defaultPrevented).toBe(false)
+        }
+        expectRange(chart, 'x', at.min, at.max)
+
+        const back = await wheelThenFrame(chart, { deltaX: -sign * 100 })
+        expect(back.defaultPrevented).toBe(true)
+        expect(chart.scales.x.min).not.toBe(at.min)
+      })
+    }
+  })
+
   describe('with other scales that move in steps', function () {
     it('should move along a vertical category scale and stop at its end', async function () {
       const chart = acquireChart({
@@ -812,6 +853,142 @@ describe('pan with wheel', function () {
       await delay(350)
 
       expect(onPanComplete).not.toHaveBeenCalled()
+    })
+
+    describe('onPanComplete', function () {
+      // Longer than the delay of onPanComplete, so that a late call is seen.
+      const settle = () => delay(400)
+
+      // Events that follow each other sooner than the delay, each with a
+      // frame of its own, so that each updates the chart.
+      async function burst(chart) {
+        for (let i = 0; i < 5; i++) {
+          await wheelThenFrame(chart, { deltaY: 10 })
+          await delay(50)
+        }
+      }
+
+      it('should be called once, after the last of several wheel events', async function () {
+        const onPan = vi.fn()
+        const pansBeforeComplete = []
+        const onPanComplete = vi.fn(() => pansBeforeComplete.push(onPan.mock.calls.length))
+        const chart = createChart({ pan: { onPan, onPanComplete } })
+
+        await burst(chart)
+        await settle()
+
+        expect(onPan).toHaveBeenCalledTimes(5)
+        expect(pansBeforeComplete).toEqual([5])
+      })
+
+      it('should be called once for each of two bursts of wheel events', async function () {
+        const onPanComplete = vi.fn()
+        const chart = createChart({ pan: { onPanComplete } })
+
+        await burst(chart)
+        await settle()
+        await burst(chart)
+        await settle()
+
+        expect(onPanComplete).toHaveBeenCalledTimes(2)
+      })
+
+      it('should call the callback that an options update has set in the meantime', async function () {
+        const oldSpy = vi.fn()
+        const newSpy = vi.fn()
+        const chart = createChart({ pan: { onPanComplete: oldSpy } })
+
+        wheel(chart, { deltaY: 10 })
+        chart.options.plugins.zoom.pan.onPanComplete = newSpy
+        chart.update()
+        await settle()
+
+        expect(newSpy).toHaveBeenCalledTimes(1)
+        expect(oldSpy).not.toHaveBeenCalled()
+      })
+
+      it('should be called after the completeDelay', async function () {
+        const onPanComplete = vi.fn()
+        const chart = createChart({ pan: { wheel: { enabled: true, completeDelay: 600 }, onPanComplete } })
+
+        wheel(chart, { deltaY: 10 })
+        await settle()
+
+        expect(onPanComplete).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+      })
+
+      it('should use a completeDelay that an options update has set', async function () {
+        const onPanComplete = vi.fn()
+        const chart = createChart({ pan: { onPanComplete } })
+
+        chart.options.plugins.zoom.pan.wheel.completeDelay = 600
+        chart.update()
+        wheel(chart, { deltaY: 10 })
+        await settle()
+
+        expect(onPanComplete).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+      })
+
+      it('should be called without waiting when the completeDelay is 0, after the last pan too', async function () {
+        const onPan = vi.fn()
+        const pansBeforeComplete = []
+        const onPanComplete = vi.fn(() => pansBeforeComplete.push(onPan.mock.calls.length))
+        const chart = createChart({ pan: { wheel: { enabled: true, completeDelay: 0 }, onPan, onPanComplete } })
+        // Faked so that the timer is sure to run before the next frame.
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+        try {
+          for (let i = 0; i < 3; i++) {
+            wheel(chart, { deltaY: 10 })
+          }
+          expect(onPanComplete).not.toHaveBeenCalled()
+          vi.advanceTimersByTime(1)
+          // One pan at once, and one in the frame for the two events that wait.
+          await nextFrame()
+          vi.advanceTimersByTime(1)
+
+          expect(pansBeforeComplete).toEqual([1, 2])
+        } finally {
+          vi.useRealTimers()
+        }
+      })
+
+      it('should count the completeDelay from the end of a slow pan', async function () {
+        let panned, completed
+        const chart = createChart({
+          pan: {
+            wheel: { enabled: true, completeDelay: 50 },
+            onPan() {
+              const start = performance.now()
+              while (performance.now() - start < 100) {
+                // Busy, as the update of a large chart would be.
+              }
+              panned = performance.now()
+            },
+            onPanComplete() {
+              completed = performance.now()
+            },
+          },
+        })
+
+        wheel(chart, { deltaY: 10 })
+        await settle()
+
+        expect(completed - panned).toBeGreaterThanOrEqual(40)
+      })
+
+      it('should not be called for a chart that was destroyed in the meantime', async function () {
+        const onPanComplete = vi.fn()
+        const chart = createChart({ pan: { onPanComplete } })
+
+        wheel(chart, { deltaY: 10 })
+        chart.destroy()
+        await settle()
+
+        expect(onPanComplete).not.toHaveBeenCalled()
+      })
     })
 
     it('should not call onPanStart or onPanRejected, or count as panning', function () {

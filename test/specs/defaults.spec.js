@@ -11,6 +11,7 @@ describe('defaults', function () {
       button: 'left',
       wheel: {
         enabled: false,
+        completeDelay: 250,
         modifierKey: null,
       },
     },

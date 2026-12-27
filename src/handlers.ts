@@ -360,6 +360,7 @@ function panByWheel(chart: Chart, state: State, { x, y, point }: WheelPan): bool
     return false
   }
   state.wheelPanned ||= result === 'moved'
+  // As in zoomByWheel, started here and not by the event.
   if (state.wheelPanned) {
     state.completeWheelPan?.()
   }
@@ -499,7 +500,7 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
           state.options.pan?.onPanComplete?.({ chart })
         }
       },
-      () => 250
+      () => state.options.pan?.wheel?.completeDelay
     )
   } else {
     cancelWheelPanFrame(state)

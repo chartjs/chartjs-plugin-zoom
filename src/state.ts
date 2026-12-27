@@ -51,6 +51,7 @@ export interface State {
   wheelPan?: WheelPan
   /** Set from the first wheel event that moves a scale until `onPanComplete`. */
   wheelPanned?: boolean
+  /** Calls `onPanComplete` once the wheel has been still for `pan.wheel.completeDelay`. */
   completeWheelPan?: () => void
 }
 
