@@ -1,4 +1,5 @@
 import { acquireChart } from 'chartjs-test-utils'
+import zoomPlugin from '../../src/index.umd'
 import { simulatePan, simulatePinch, triggerWheelEvent } from '../utils.js'
 
 describe('what onZoom and onPan are told', function () {
@@ -120,6 +121,29 @@ describe('what onZoom and onPan are told', function () {
 
       expect(onZoom).toHaveBeenCalledWith({ chart, trigger: 'api', ranges: { y: { min: 10, max: 40 } } })
     })
+
+    it('should list no scale when the minimum ranges rule out the zoom', function () {
+      const onZoom = vi.fn()
+      const chart = createChart(
+        { zoom: { mode: 'xy', onZoom }, limits: { x: { minRange: 200 }, y: { minRange: 20 } } },
+        { y: { max: 10 } }
+      )
+      const { left, right, top, bottom } = chart.chartArea
+
+      chart.zoomRect({ x: left + 10, y: top + 10 }, { x: right - 10, y: bottom - 10 })
+      chart.zoom(1.5)
+
+      expect(onZoom.mock.calls.map(([context]) => context.ranges)).toEqual([{}, {}])
+    })
+
+    it('should list a scale that a zoom at the limits sets the same range on', function () {
+      const onZoom = vi.fn()
+      const chart = createChart({ zoom: { mode: 'x', onZoom }, limits: { x: { min: 0, max: 100 } } })
+
+      chart.zoom({ x: 0.5 })
+
+      expect(onZoom.mock.calls[0][0].ranges).toEqual({ x: { min: 0, max: 100 } })
+    })
   })
 
   describe('onPan', function () {
@@ -137,6 +161,62 @@ describe('what onZoom and onPan are told', function () {
       expect(Object.keys(context.ranges)).toEqual(['x'])
       expect(context.ranges).toEqual(rangesOf(chart, 'x'))
       expect(context.ranges.x.min).toBeGreaterThan(0)
+    })
+
+    it('should only list the scales that the pan moved', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { enabled: true, mode: 'xy', onPan }, limits: { x: { min: 0, max: 100 } } })
+
+      chart.pan({ x: -20, y: 20 })
+
+      const context = onPan.mock.calls[0][0]
+      expect(context.delta).toEqual({ x: -20, y: 20 })
+      expect(Object.keys(context.ranges)).toEqual(['y'])
+      expect(context.ranges).toEqual(rangesOf(chart, 'y'))
+    })
+
+    it('should still be called, with no ranges, when the pan moved nothing', function () {
+      const onPan = vi.fn()
+      const chart = createChart({ pan: { enabled: true, mode: 'x', onPan }, limits: { x: { min: 0, max: 100 } } })
+
+      chart.pan({ x: -20 })
+
+      expect(onPan).toHaveBeenCalledWith({ chart, trigger: 'api', delta: { x: -20, y: 0 }, ranges: {} })
+    })
+
+    for (const bound of ['min', 'max']) {
+      it(`should list a scale whose custom pan function writes only the ${bound} option`, function () {
+        const onPan = vi.fn()
+        const chart = createChart({ pan: { enabled: true, mode: 'x', onPan } })
+        zoomPlugin.panFunctions.linear = (scale) => {
+          scale.options[bound] = 50
+          return true
+        }
+
+        try {
+          chart.pan({ x: -20 })
+        } finally {
+          delete zoomPlugin.panFunctions.linear
+        }
+
+        expect(chart.scales.x[bound]).toBe(50)
+        expect(onPan.mock.calls[0][0].ranges).toEqual(rangesOf(chart, 'x'))
+      })
+    }
+
+    it('should list a category scale once small pans have added up to a step', function () {
+      const onPan = vi.fn()
+      const chart = acquireChart({
+        type: 'line',
+        data: { labels: ['a', 'b', 'c', 'd', 'e'], datasets: [{ data: [1, 2, 3, 4, 5] }] },
+        options: { scales: { x: { min: 'b', max: 'd' } }, plugins: { zoom: { pan: { enabled: true, onPan } } } },
+      })
+      const step = chart.scales.x.width / 10
+
+      chart.pan({ x: -0.7 * step })
+      chart.pan({ x: -0.7 * step })
+
+      expect(onPan.mock.calls.map(([context]) => context.ranges)).toEqual([{}, { x: { min: 2, max: 4 } }])
     })
 
     it('should name a drag as the trigger when the user pans', function () {
@@ -164,7 +244,7 @@ describe('what onZoom and onPan are told', function () {
   })
 
   describe('used to repeat on another chart what the user did', function () {
-    function createSynced() {
+    function createSynced({ scales, limits } = {}) {
       const charts = []
       const calls = { zoom: 0, pan: 0 }
       const sync = (kind) =>
@@ -182,10 +262,11 @@ describe('what onZoom and onPan are told', function () {
           }
         }
       const options = {
+        limits,
         pan: { enabled: true, mode: 'x', onPan: sync('pan') },
         zoom: { mode: 'x', wheel: { enabled: true }, onZoom: sync('zoom') },
       }
-      charts.push(createChart(options), createChart(options))
+      charts.push(createChart(options, scales), createChart(options, scales))
       return { charts, calls }
     }
 
@@ -214,6 +295,40 @@ describe('what onZoom and onPan are told', function () {
       expect(first.scales.x.min).toBeGreaterThan(20)
       expect(second.scales.x.min).toBeCloseTo(first.scales.x.min, 10)
       expect(second.scales.x.max).toBeCloseTo(first.scales.x.max, 10)
+    })
+
+    // With bounds from the data, a chart that is not zoomed follows new data.
+    const followingData = { x: { min: undefined, max: undefined } }
+    const originalLimits = { x: { min: 'original', max: 'original' } }
+
+    function addPoint(chart) {
+      chart.data.datasets[0].data.push({ x: 200, y: 50 })
+      chart.update()
+    }
+
+    it('should not pin the other chart with a pan that moved nothing', function () {
+      const { charts, calls } = createSynced({ scales: followingData, limits: originalLimits })
+      const [first, second] = charts
+
+      simulatePan(first, { deltaX: -100, deltaY: 0 })
+      expect(calls.pan).toBeGreaterThan(0)
+
+      expect(second.getZoomedScaleBounds().x).toBeUndefined()
+      charts.forEach(addPoint)
+      expect(first.scales.x.max).toBe(200)
+      expect(second.scales.x.max).toBe(200)
+    })
+
+    it('should not pin the other chart with a zoom that the minimum range rules out', function () {
+      const { charts, calls } = createSynced({ scales: followingData, limits: { x: { minRange: 200 } } })
+      const [first, second] = charts
+      const { left, right, top, bottom } = first.chartArea
+
+      triggerWheelEvent(first, { x: (left + right) / 2, y: (top + bottom) / 2, deltaY: -100 })
+      expect(calls.zoom).toBeGreaterThan(0)
+
+      expect(first.getZoomedScaleBounds().x).toBeUndefined()
+      expect(second.getZoomedScaleBounds().x).toBeUndefined()
     })
   })
 })

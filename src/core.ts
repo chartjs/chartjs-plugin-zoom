@@ -164,8 +164,18 @@ export function refreshOriginalScaleLimits(chart: Chart) {
   }
 }
 
-// What a callback is told about the scales a zoom or pan acted on: the range
-// each has once the chart is updated, which is the range that was asked for
+// Whether a zoom or pan function set a range on the scale. The limits can rule
+// out a request as a whole, and a pan that has nowhere to go writes nothing. A
+// custom function may write the options without going through updateRange.
+function setsRange(scale: Scale, state: State, apply: () => void) {
+  const { min, max } = scale.options
+  const zoomed = state.updatedScaleLimits[scale.id]
+  apply()
+  return state.updatedScaleLimits[scale.id] !== zoomed || scale.options.min !== min || scale.options.max !== max
+}
+
+// What a callback is told about the scales a zoom or pan set a range on: the
+// range each has once the chart is updated, which is the range that was asked for
 // with the limits applied.
 function rangesOf(chart: Chart, scaleIds: string[]): ScaleRanges {
   const ranges: ScaleRanges = {}
@@ -212,11 +222,13 @@ export function zoom(chart: Chart, amount: ZoomAmount, transition: UpdateMode = 
   const zoomed: string[] = []
   for (const scale of enabledScales) {
     if (scale.isHorizontal() && xEnabled) {
-      doZoom(scale, x, focalPoint, limits)
-      zoomed.push(scale.id)
+      if (setsRange(scale, state, () => doZoom(scale, x, focalPoint, limits))) {
+        zoomed.push(scale.id)
+      }
     } else if (!scale.isHorizontal() && yEnabled) {
-      doZoom(scale, y, focalPoint, limits)
-      zoomed.push(scale.id)
+      if (setsRange(scale, state, () => doZoom(scale, y, focalPoint, limits))) {
+        zoomed.push(scale.id)
+      }
     }
   }
 
@@ -245,11 +257,13 @@ export function zoomRect(
   const zoomed: string[] = []
   for (const scale of Object.values(chart.scales)) {
     if (scale.isHorizontal() && xEnabled) {
-      doZoomRect(scale, p0.x, p1.x, limits)
-      zoomed.push(scale.id)
+      if (setsRange(scale, state, () => doZoomRect(scale, p0.x, p1.x, limits))) {
+        zoomed.push(scale.id)
+      }
     } else if (!scale.isHorizontal() && yEnabled) {
-      doZoomRect(scale, p0.y, p1.y, limits)
-      zoomed.push(scale.id)
+      if (setsRange(scale, state, () => doZoomRect(scale, p0.y, p1.y, limits))) {
+        zoomed.push(scale.id)
+      }
     }
   }
 
@@ -364,18 +378,12 @@ export function pan(
 
   storeOriginalScaleLimits(chart, state)
 
-  const xEnabled = x !== 0
-  const yEnabled = y !== 0
-
   const scales = enabledScales || Object.values(chart.scales)
 
   const panned: string[] = []
   for (const scale of scales) {
-    if (scale.isHorizontal() && xEnabled) {
-      panScale(scale, x, limits, state)
-      panned.push(scale.id)
-    } else if (!scale.isHorizontal() && yEnabled) {
-      panScale(scale, y, limits, state)
+    const amount = scale.isHorizontal() ? x : y
+    if (amount !== 0 && setsRange(scale, state, () => panScale(scale, amount, limits, state))) {
       panned.push(scale.id)
     }
   }
