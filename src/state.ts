@@ -22,6 +22,8 @@ export type Handlers = Partial<Record<HandlerName, Handler>>
 export type HandlerTarget = Partial<Record<HandlerName, HTMLCanvasElement | Document>>
 
 export type WheelZoom = { x: number; y: number; focalPoint: Point }
+/** A requested frame, and what has arrived to be applied in it. */
+export type FrameQueue<T> = { frame?: number; pending?: T }
 /** A distance in pixels to pan by, and where the pointer was. */
 export type WheelPan = { x: number; y: number; point: Point }
 
@@ -41,14 +43,12 @@ export interface State {
   scale?: number | null
   delta?: Point | null
   panScales?: string[]
-  /** The frame in which the wheel events that came after the last zoom are applied. */
-  wheelFrame?: number
-  wheelZoom?: WheelZoom
+  /** The wheel events that came after the last zoom, applied in the next frame. */
+  wheelZoom: FrameQueue<WheelZoom>
   /** Calls `onZoomComplete` once the wheel has been still for `zoom.wheel.completeDelay`. */
   completeWheelZoom?: () => void
-  /** The same as `wheelFrame` and `wheelZoom`, for panning. */
-  wheelPanFrame?: number
-  wheelPan?: WheelPan
+  /** The same as `wheelZoom`, for panning. */
+  wheelPan: FrameQueue<WheelPan>
   /** Set from the first wheel event that calls `onPan` until `onPanComplete`. */
   wheelPanned?: boolean
   /** Calls `onPanComplete` once the wheel has been still for `pan.wheel.completeDelay`. */
@@ -69,6 +69,8 @@ export function getState(chart: Chart): State {
       panDelta: {},
       dragging: false,
       panning: false,
+      wheelZoom: {},
+      wheelPan: {},
     }
     chartStates.set(chart, state)
   }

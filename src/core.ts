@@ -409,18 +409,9 @@ function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
   return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
 }
 
-/**
- * Pans for the wheel. `told` says whether `onPan` was called, and `result`
- * whether the chart used the scrolled distance or the page should get it:
- * - `'moved'`: a scale moved
- * - `'waiting'`: nothing moved yet, but will once more distance has added up
- * - `'stuck'`: no scale can move that way
- */
-export function panByDistance(
-  chart: Chart,
-  distance: Point,
-  scales: Scale[]
-): { told: boolean; result: 'moved' | 'waiting' | 'stuck' } {
+// Pans for the wheel. `told` says whether `onPan` was called, and `taken`
+// whether the chart used the distance, so that the page should not get it.
+export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): { told: boolean; taken: boolean } {
   const state = getState(chart)
   const {
     options: { pan: panOptions },
@@ -441,7 +432,7 @@ export function panByDistance(
     panOptions?.onPan?.({ chart, trigger: 'wheel', delta, ranges: rangesOf(chart, panned) })
   }
   if (moved) {
-    return { told, result: 'moved' }
+    return { told, taken: true }
   }
 
   // A scale that keeps a delta for later has not said that it is done. A step
@@ -453,7 +444,7 @@ export function panByDistance(
     const asked = horizontal ? distance.x : distance.y
     return !!asked && !!stored && Math.abs(stored) < (horizontal ? scale.width : scale.height)
   })
-  return { told, result: waiting ? 'waiting' : 'stuck' }
+  return { told, taken: waiting }
 }
 
 export function getInitialScaleBounds(chart: Chart) {

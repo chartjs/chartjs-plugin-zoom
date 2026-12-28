@@ -1,7 +1,7 @@
 import { directionEnabled, debounce, getEnabledScalesByPoint, keyNotPressed, getModifierKey, keyPressed } from './utils'
 import { clearHover, panByDistance, zoom, zoomRect } from './core'
 import { getRelativePosition, _isPointInArea, requestAnimFrame } from 'chart.js/helpers'
-import { getState, type HandlerName, type State, type WheelPan, type WheelZoom } from './state'
+import { getState, type FrameQueue, type HandlerName, type State, type WheelPan, type WheelZoom } from './state'
 import type { Chart, ChartArea } from 'chart.js'
 import type { ModeOption, PanOptions, ZoomOptions, ZoomPluginOptions } from './options'
 import type { Point } from './types'
@@ -275,36 +275,11 @@ function wheelDistance(delta: number, deltaMode: number, pageSize: number): numb
 // product of what each leaves.
 const combineZoom = (a: number, b: number) => 2 - (2 - a) * (2 - b)
 
-function cancelWheelFrame(state: State) {
-  if (state.wheelFrame !== undefined) {
-    cancelAnimationFrame(state.wheelFrame)
+function cancelQueue<T>(queue: FrameQueue<T>) {
+  if (queue.frame !== undefined) {
+    cancelAnimationFrame(queue.frame)
   }
-  state.wheelFrame = state.wheelZoom = undefined
-}
-
-// Zooms, and requests a frame in which to zoom by what the wheel events until
-// then add up to. As long as there is something to do in that frame, the next
-// one is requested as well, so that a steady stream of events gives one chart
-// update per frame.
-function zoomByWheel(chart: Chart, state: State, amount: WheelZoom) {
-  zoom(chart, amount, 'zoom', 'wheel')
-  // Started here and not by the event, so that the call follows the zoom also
-  // when the zoom waits for a frame that is further away than the delay.
-  state.completeWheelZoom?.()
-  // Where there is no window, the helper calls back at once and returns
-  // nothing, so every event zooms right away.
-  //
-  // Where there is a window, the helper is window.requestAnimationFrame
-  // itself, which throws unless called on the window. The UMD bundle calls it
-  // as a method of Chart.helpers, so it is called on globalThis explicitly:
-  // the window in a browser, and defined where there is none.
-  state.wheelFrame = requestAnimFrame.call(globalThis, () => {
-    const pending = state.wheelZoom
-    state.wheelFrame = state.wheelZoom = undefined
-    if (pending) {
-      zoomByWheel(chart, state, pending)
-    }
-  })
+  queue.frame = queue.pending = undefined
 }
 
 /**
@@ -312,18 +287,56 @@ function zoomByWheel(chart: Chart, state: State, amount: WheelZoom) {
  * for each of them makes the events queue up behind the updates, and the chart
  * falls further and further behind the gesture.
  *
- * The first event zooms right away. The ones that follow before the next frame
- * are added up and applied together in that frame.
+ * The first amount is applied right away and a frame is requested. What arrives
+ * before that frame is added up and applied in it. As long as there is something
+ * to do in a frame, the next one is requested as well, so that a steady stream
+ * of events gives one chart update per frame.
+ *
+ * Returns false if `apply` did not use the amount, and no frame was requested.
  */
-function queueWheelZoom(chart: Chart, state: State, amount: WheelZoom) {
-  if (state.wheelFrame === undefined) {
-    zoomByWheel(chart, state, amount)
-    return
+function applyByFrame<T>(
+  queue: FrameQueue<T>,
+  amount: T,
+  add: (a: T, b: T) => T,
+  apply: (next: T) => boolean
+): boolean {
+  if (queue.frame !== undefined) {
+    queue.pending = queue.pending ? add(queue.pending, amount) : amount
+    return true
   }
-  const pending = state.wheelZoom
-  state.wheelZoom = pending
-    ? { x: combineZoom(pending.x, amount.x), y: combineZoom(pending.y, amount.y), focalPoint: amount.focalPoint }
-    : amount
+  if (!apply(amount)) {
+    return false
+  }
+  // Where there is no window, the helper calls back at once and returns
+  // nothing, so every event is applied right away.
+  //
+  // Where there is a window, the helper is window.requestAnimationFrame
+  // itself, which throws unless called on the window. The UMD bundle calls it
+  // as a method of Chart.helpers, so it is called on globalThis explicitly:
+  // the window in a browser, and defined where there is none.
+  queue.frame = requestAnimFrame.call(globalThis, () => {
+    const pending = queue.pending
+    queue.frame = queue.pending = undefined
+    if (pending) {
+      applyByFrame(queue, pending, add, apply)
+    }
+  })
+  return true
+}
+
+function queueWheelZoom(chart: Chart, state: State, amount: WheelZoom) {
+  applyByFrame(
+    state.wheelZoom,
+    amount,
+    (a, b) => ({ x: combineZoom(a.x, b.x), y: combineZoom(a.y, b.y), focalPoint: b.focalPoint }),
+    (next) => {
+      zoom(chart, next, 'zoom', 'wheel')
+      // Started here and not by the event, so that the call follows the zoom
+      // also when it waits for a frame that is further away than the delay.
+      state.completeWheelZoom?.()
+      return true
+    }
+  )
 }
 
 // Whether a wheel event pans, when both panning and zooming may use the wheel.
@@ -344,36 +357,17 @@ function isWheelPan(event: WheelEvent, panOptions: PanOptions | undefined, zoomO
   return !zoomWheel?.enabled || !!keyNotPressed(getModifierKey(zoomWheel), event)
 }
 
-function cancelWheelPanFrame(state: State) {
-  if (state.wheelPanFrame !== undefined) {
-    cancelAnimationFrame(state.wheelPanFrame)
-  }
-  state.wheelPanFrame = state.wheelPan = undefined
-}
-
-// Pans, and if the chart used the distance, requests a frame in which to pan by
-// what the wheel events until then add up to. Returns false if it did not.
+// Returns false if the chart did not use the distance.
 function panByWheel(chart: Chart, state: State, { x, y, point }: WheelPan): boolean {
   const scales = getEnabledScalesByPoint(state.options.pan, point, chart)
-  const { told, result } = panByDistance(chart, { x, y }, scales)
+  const { told, taken } = panByDistance(chart, { x, y }, scales)
   state.wheelPanned ||= told
   // onPanComplete follows onPan, also when the event is left to the page.
-  // As in zoomByWheel, started here and not by the event.
-  if (told || (result === 'waiting' && state.wheelPanned)) {
+  // As for zoom, started here and not by the event.
+  if (state.wheelPanned && (told || taken)) {
     state.completeWheelPan?.()
   }
-  if (result === 'stuck') {
-    return false
-  }
-  // See zoomByWheel for the `call`.
-  state.wheelPanFrame = requestAnimFrame.call(globalThis, () => {
-    const pending = state.wheelPan
-    state.wheelPanFrame = state.wheelPan = undefined
-    if (pending) {
-      panByWheel(chart, state, pending)
-    }
-  })
-  return true
+  return taken
 }
 
 // The larger of the two distances, for both directions.
@@ -407,9 +401,7 @@ function wheelPanAmount(chart: Chart, event: WheelEvent, panOptions: PanOptions)
   return x || y ? { x, y, point } : undefined
 }
 
-// The first event pans right away, and the ones that follow before the next
-// frame are added up, as in queueWheelZoom. An event is taken from the page only
-// if the chart uses it.
+// An event is taken from the page only if the chart uses it.
 function wheelPan(chart: Chart, state: State, event: WheelEvent, panOptions: PanOptions) {
   // An event that cannot be cancelled is already scrolling the page.
   if (!event.cancelable) {
@@ -419,15 +411,15 @@ function wheelPan(chart: Chart, state: State, event: WheelEvent, panOptions: Pan
   if (!amount) {
     return
   }
-  if (state.wheelPanFrame === undefined) {
-    if (!panByWheel(chart, state, amount)) {
-      return
-    }
-  } else {
-    const pending = state.wheelPan
-    state.wheelPan = pending ? { x: pending.x + amount.x, y: pending.y + amount.y, point: amount.point } : amount
+  const used = applyByFrame(
+    state.wheelPan,
+    amount,
+    (a, b) => ({ x: a.x + b.x, y: a.y + b.y, point: b.point }),
+    (next) => panByWheel(chart, state, next)
+  )
+  if (used) {
+    event.preventDefault()
   }
-  event.preventDefault()
 }
 
 export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasElement }) {
@@ -489,7 +481,7 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
       () => state.options.zoom?.wheel?.completeDelay
     )
   } else {
-    cancelWheelFrame(state)
+    cancelQueue(state.wheelZoom)
   }
   if (panWheel) {
     // Made once: every pan updates the chart, which brings us back here.
@@ -504,7 +496,7 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
       () => state.options.pan?.wheel?.completeDelay
     )
   } else {
-    cancelWheelPanFrame(state)
+    cancelQueue(state.wheelPan)
   }
   if (dragOptions?.enabled) {
     addHandler(chart, canvas, 'mousedown', mouseDown)
@@ -518,8 +510,8 @@ export function addListeners(chart: Chart, options: ZoomPluginOptions) {
 }
 
 export function removeListeners(chart: Chart) {
-  cancelWheelFrame(getState(chart))
-  cancelWheelPanFrame(getState(chart))
+  cancelQueue(getState(chart).wheelZoom)
+  cancelQueue(getState(chart).wheelPan)
   removeHandler(chart, 'mousedown')
   removeHandler(chart, 'mousemove')
   removeHandler(chart, 'mouseup')
