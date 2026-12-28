@@ -62,7 +62,7 @@ See [panning with the wheel](#panning-with-the-wheel).
 
 ### Panning with the wheel
 
-With `pan.wheel.enabled`, a horizontal scroll (`deltaX`) pans the horizontal scales and a vertical one (`deltaY`) the vertical scales, by the scrolled distance: scrolling down shows what is below. `pan.mode` and `pan.scaleMode` apply at the position of the pointer, as for a drag. `pan.modifierKey`, `pan.button` and `pan.threshold` do not apply to the wheel.
+With `pan.wheel.enabled`, a horizontal scroll (`deltaX`) pans the horizontal scales and a vertical one (`deltaY`) the vertical scales, by the scrolled distance: scrolling down shows what is below. `pan.mode` and `pan.scaleMode` apply at the position of the pointer, as for a drag. `pan.modifierKey`, `pan.button` and `pan.threshold` do not apply to the wheel; the [Pan with the Wheel](../samples/pan/wheel.md) sample shows it.
 
 ```js
 const zoomPluginOptions = {
@@ -85,7 +85,7 @@ Some browsers report shift and the wheel as a horizontal scroll and others as a 
 
 An event cannot be split between the chart and the page. One whose larger part is along a direction that cannot be panned is left to the page, so a slightly slanted swipe still scrolls it. Otherwise the chart takes the whole event if any scale can use it.
 
-**Scrolling the page.** The chart takes an event away from the page only when it can move that way. At the end of a category scale or at a [limit](#limits), and for a direction that cannot be panned, the page scrolls as usual. A scale without limits has no end unless it is a category scale, so set `limits` to let the page scroll on past the data. An event that can no longer be cancelled, because the page is already scrolling, does not pan.
+**Scrolling the page.** The chart takes an event away from the page only when it can move that way. At the end of a category scale or at a [limit](#limits), and for a direction that cannot be panned, the page scrolls as usual. A scale without limits has no end unless it is a category scale, so set `limits` to let the page scroll on past the data; where `min` and `max` are set in the scale options, `'original'` is that initial window, and the wheel has nowhere to pan until the chart is zoomed in. An event that can no longer be cancelled, because the page is already scrolling, does not pan.
 
 **Callbacks.** As with wheel zoom, the first event is applied at once and the ones that follow before the next animation frame together in that frame, so for the events the chart takes, `onPan` is called at most once per frame, with the trigger `'wheel'`. It is called when a range was set on a scale or a scale moved. A range can be set while nothing moves on screen yet, as on a time scale with `time.round` while the distance adds up, or when rounding changes the last digits of a range at a limit and the page gets the event. `onPan` is told of those too, so that `ranges` can be repeated on other charts. After `onPan`, `onPanComplete` is called once the wheel has not panned for `completeDelay` milliseconds. Distance that is still adding up counts as panning. `onPanStart` and `onPanRejected` are not called for the wheel, and `chart.isZoomingOrPanning()` stays `false`.
 
