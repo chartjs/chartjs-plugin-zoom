@@ -231,6 +231,156 @@ describe('pan', function () {
         expect(chart.options.scales.y.max).toBeUndefined()
       })
 
+      describe('when computing the other end changes its last digits', function () {
+        const original = { min: 'original', max: 'original' }
+
+        function createScatter(xs, x, limits = original) {
+          return acquireChart({
+            type: 'scatter',
+            data: { datasets: [{ data: xs.map((value, i) => ({ x: value, y: i % 2 })) }] },
+            options: {
+              scales: { x },
+              plugins: { zoom: { pan: { enabled: true, mode: 'x' }, limits: { x: limits } } },
+            },
+          })
+        }
+
+        const range = ({ min, max }) => ({ min, max })
+
+        function expectNotPinned(chart, direction) {
+          const x = range(chart.scales.x)
+          const y = range(chart.scales.y)
+
+          chart.pan({ x: direction })
+
+          expect(chart.options.scales.x.min).toBeUndefined()
+          expect(chart.options.scales.x.max).toBeUndefined()
+          expect(range(chart.scales.x)).toEqual(x)
+          expect(range(chart.scales.y)).toEqual(y)
+          expect(chart.isZoomedOrPanned()).toBe(false)
+        }
+
+        for (const direction of [500, -500]) {
+          describe(`panned by ${direction} px`, function () {
+            it('should not pin a scale with tick bounds', function () {
+              const chart = createScatter([-0.036, 1.046], {})
+
+              expectNotPinned(chart, direction)
+
+              chart.data.datasets[0].data.push({ x: 3, y: 0 })
+              chart.update()
+              expect(chart.scales.x.max).toBeGreaterThanOrEqual(3)
+            })
+
+            it('should not pin a scale with data bounds', function () {
+              const chart = createScatter([-3.24, 17.346], { bounds: 'data' })
+
+              expectNotPinned(chart, direction)
+
+              chart.data.datasets[0].data.push({ x: 30, y: 0 })
+              chart.update()
+              expect(chart.scales.x.max).toBe(30)
+            })
+          })
+        }
+
+        it('should not pin a scale whose end differs from the limit by rounding', function () {
+          // The data starts at 0.30000000000000004.
+          const chart = createScatter([0.1 + 0.2, 5], { bounds: 'data' }, { min: 0.3 })
+
+          expectNotPinned(chart, 500)
+        })
+
+        it('should not move the far end of a zoomed scale', function () {
+          const chart = createScatter([-3.24, 40], { bounds: 'data' })
+          chart.zoomScale('x', { min: -3.24, max: 17.346 })
+
+          for (let i = 0; i < 20; i++) {
+            chart.pan({ x: 500 })
+          }
+
+          expect(chart.options.scales.x.min).toBe(-3.24)
+          expect(chart.options.scales.x.max).toBe(17.346)
+        })
+      })
+
+      describe('by very little', function () {
+        // A timestamp in 2023. The next number up is a quarter of a microsecond away.
+        const start = 1.7e12
+
+        for (const [name, type, from, size] of [
+          ['time scale that shows milliseconds', 'time', start, 10],
+          ['deeply zoomed linear scale', 'linear', 1000, 1e-8],
+        ]) {
+          describe(`on a ${name}`, function () {
+            function createZoomed(zoom) {
+              const chart = acquireChart({
+                type: 'line',
+                data: {
+                  datasets: [
+                    {
+                      data: [
+                        { x: from, y: 0 },
+                        { x: from + 10 * size, y: 1 },
+                      ],
+                    },
+                  ],
+                },
+                options: { parsing: false, scales: { x: { type } }, plugins: { zoom } },
+              })
+              chart.zoomScale('x', { min: from + size / 10, max: from + size + size / 10 })
+              return chart
+            }
+
+            const pan = { enabled: true, mode: 'x' }
+
+            it('should pan up to the limit', function () {
+              const chart = createZoomed({ pan, limits: { x: { min: from, max: from + 10 * size } } })
+
+              chart.pan({ x: 5000 })
+
+              expect(chart.scales.x.min).toBe(from)
+              expect(chart.scales.x.max).toBeLessThan(from + size + size / 20)
+            })
+
+            it('should add up small pans', function () {
+              const chart = createZoomed({ pan })
+              const { min } = chart.scales.x
+
+              for (let i = 0; i < 10; i++) {
+                chart.pan({ x: 1 })
+              }
+
+              const moved = (10 * size) / chart.scales.x.width
+              expect((min - chart.scales.x.min) / moved).toBeCloseTo(1, 1)
+            })
+          })
+        }
+
+        it('should not lose a pan the size of rounding that reaches no limit', function () {
+          const chart = acquireChart({
+            type: 'line',
+            data: {
+              datasets: [
+                {
+                  data: [
+                    { x: start, y: 0 },
+                    { x: start + 1, y: 1 },
+                  ],
+                },
+              ],
+            },
+            options: { parsing: false, scales: { x: { type: 'time' } }, plugins: { zoom: { pan: { enabled: true } } } },
+          })
+          const { min } = chart.scales.x
+
+          // Two steps of the numbers there are at this size.
+          chart.pan({ x: chart.scales.x.width / 2048 })
+
+          expect(chart.scales.x.min).toBeLessThan(min)
+        })
+      })
+
       it('should stop at the limit on a timeseries scale', function () {
         const hour = 3600e3
         const chart = createChart('timeseries', {}, hour)

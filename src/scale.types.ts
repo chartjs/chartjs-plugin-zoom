@@ -147,7 +147,16 @@ function movesPastLimit(scale: Scale, { min, max }: ScaleRange, minLimit: number
   return (min < minLimit && min < scale.min) || (max > maxLimit && max > scale.max)
 }
 
-const isRangeOf = (scale: Scale, { min, max }: ScaleRange) => min === scale.min && max === scale.max
+// Whether a panned range is the one the scale has. A pan stopped at a limit gets
+// its other end from the limit and the length of the range, and a limit given as
+// a number can differ from the end the scale computed: either can change the
+// last digits. Those follow the size of the ends, not of the range. A range that
+// is not at a limit has to be the same exactly, so that no pan is lost.
+function isRangeOf(scale: Scale, { min, max }: ScaleRange, minLimit: number, maxLimit: number) {
+  const atLimit = min === minLimit || max === maxLimit
+  const tolerance = atLimit ? Math.max(Math.abs(scale.min), Math.abs(scale.max)) * Number.EPSILON * 4 : 0
+  return Math.abs(min - scale.min) <= tolerance && Math.abs(max - scale.max) <= tolerance
+}
 
 // A request that the limits rule out as a whole, before any range is computed.
 function isRuledOut(
@@ -191,7 +200,7 @@ export function updateRange(
   const range = zoom ? Math.max(max - min, minRange) : scale.max - scale.min
   const newRange = fixRange(range, { min, max, minLimit, maxLimit }, state, scale)
 
-  if (pan && isRangeOf(scale, newRange)) {
+  if (pan && isRangeOf(scale, newRange, minLimit, maxLimit)) {
     // Already at the limit. The range is not written to the options: that
     // would pin a scale that has not been zoomed or panned to the range it
     // has now, and it would stop following its data.
