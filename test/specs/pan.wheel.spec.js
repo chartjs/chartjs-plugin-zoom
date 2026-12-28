@@ -444,9 +444,13 @@ describe('pan with wheel', function () {
       it(`should let the page go at the ${name} limit when the other end is close to zero`, function () {
         const onPan = vi.fn()
         const chart = createChart({ pan: { mode: 'x', onPan }, limits: { x: limit }, scales: { x: range, y: {} } })
+        const { min, max } = chart.scales.x
 
         expect(wheel(chart, { deltaX }).defaultPrevented).toBe(false)
-        expect(onPan).not.toHaveBeenCalled()
+        // Rounding sets a range that differs in the last digit, so onPan is told.
+        expect(chart.getZoomedScaleBounds().x).toBeDefined()
+        expect(onPan).toHaveBeenCalledTimes(1)
+        expectRange(chart, 'x', min, max)
       })
     }
 
@@ -1071,6 +1075,78 @@ describe('pan with wheel', function () {
 
       const { ranges } = onPan.mock.calls[0][0]
       expect(ranges).toEqual({ y: rangeOf(chart, 'y') })
+    })
+
+    // Two charts, of which the second repeats what the wheel does to the first,
+    // with the handler of the guide.
+    function createSynced({ points, x, limits, pan = {} }) {
+      const charts = []
+      const sync = ({ chart, trigger, ranges }) => {
+        if (trigger === 'api') {
+          return
+        }
+        for (const other of charts) {
+          if (other !== chart) {
+            for (const [scaleId, range] of Object.entries(ranges)) {
+              other.zoomScale(scaleId, range)
+            }
+          }
+        }
+      }
+      for (let i = 0; i < 2; i++) {
+        charts.push(
+          acquireChart({
+            type: 'scatter',
+            data: { datasets: [{ data: points.map((value, y) => ({ x: value, y })) }] },
+            options: {
+              scales: { x },
+              plugins: {
+                zoom: { limits, pan: { enabled: true, mode: 'x', wheel: { enabled: true }, onPan: sync, ...pan } },
+              },
+            },
+          })
+        )
+      }
+      return charts
+    }
+
+    const isPinned = (chart) => chart.getZoomedScaleBounds().x !== undefined
+
+    it('should pin the other chart when rounding at a limit pins this one', async function () {
+      const onPanComplete = vi.fn()
+      const [first, second] = createSynced({
+        points: [-0.036, 1.046],
+        x: {},
+        limits: { x: { min: 'original', max: 'original' } },
+        pan: { onPanComplete },
+      })
+      const { min, max } = first.scales.x
+
+      const event = wheel(first, { deltaX: 100 })
+
+      expect(event.defaultPrevented).toBe(false)
+      expectRange(first, 'x', min, max)
+      expect(isPinned(first)).toBe(true)
+      expect(isPinned(second)).toBe(true)
+      await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+    })
+
+    it('should pin the other chart while distance adds up on a time scale that rounds', async function () {
+      const onPanComplete = vi.fn()
+      const [first, second] = createSynced({
+        points: [Date.parse('2024-01-10'), Date.parse('2024-01-20')],
+        x: { type: 'time', time: { unit: 'day', round: 'day' } },
+        pan: { onPanComplete },
+      })
+      const { min, max } = first.scales.x
+
+      const event = wheel(first, { deltaX: first.scales.x.width / 100 })
+
+      expect(event.defaultPrevented).toBe(true)
+      expectRange(first, 'x', min, max)
+      expect(isPinned(first)).toBe(true)
+      expect(isPinned(second)).toBe(true)
+      await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
     })
 
     it('should keep two charts in step without them answering each other', async function () {

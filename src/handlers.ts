@@ -355,14 +355,15 @@ function cancelWheelPanFrame(state: State) {
 // what the wheel events until then add up to. Returns false if it did not.
 function panByWheel(chart: Chart, state: State, { x, y, point }: WheelPan): boolean {
   const scales = getEnabledScalesByPoint(state.options.pan, point, chart)
-  const result = panByDistance(chart, { x, y }, scales)
+  const { told, result } = panByDistance(chart, { x, y }, scales)
+  state.wheelPanned ||= told
+  // onPanComplete follows onPan, also when the event is left to the page.
+  // As in zoomByWheel, started here and not by the event.
+  if (told || (result === 'waiting' && state.wheelPanned)) {
+    state.completeWheelPan?.()
+  }
   if (result === 'stuck') {
     return false
-  }
-  state.wheelPanned ||= result === 'moved'
-  // As in zoomByWheel, started here and not by the event.
-  if (state.wheelPanned) {
-    state.completeWheelPan?.()
   }
   // See zoomByWheel for the `call`.
   state.wheelPanFrame = requestAnimFrame.call(globalThis, () => {

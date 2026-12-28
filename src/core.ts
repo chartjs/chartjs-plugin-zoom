@@ -410,13 +410,17 @@ function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
 }
 
 /**
- * Pans for the wheel, which has to know whether the chart used the scrolled
- * distance or the page should get it:
- * - `'moved'`: a scale moved, and `onPan` was called
+ * Pans for the wheel. `told` says whether `onPan` was called, and `result`
+ * whether the chart used the scrolled distance or the page should get it:
+ * - `'moved'`: a scale moved
  * - `'waiting'`: nothing moved yet, but will once more distance has added up
  * - `'stuck'`: no scale can move that way
  */
-export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): 'moved' | 'waiting' | 'stuck' {
+export function panByDistance(
+  chart: Chart,
+  distance: Point,
+  scales: Scale[]
+): { told: boolean; result: 'moved' | 'waiting' | 'stuck' } {
   const state = getState(chart)
   const {
     options: { pan: panOptions },
@@ -426,13 +430,18 @@ export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): '
 
   const panned = panScales(chart, state, distance, scales, 'none')
 
-  // Not `panned`, which is for `ranges`: a range can be set and nothing move on
-  // screen, by rounding or on a time scale that rounds. onPan and taking the
-  // event from the page go by what moved.
-  if (scales.some((scale, i) => hasMoved(scale, before[i]))) {
+  // A range can be set and nothing move on screen, by rounding or on a time
+  // scale that rounds. onPan is told of it, so that whoever repeats `ranges`
+  // elsewhere follows as it does for a drag, but the event is taken from the
+  // page by what moved.
+  const moved = scales.some((scale, i) => hasMoved(scale, before[i]))
+  const told = moved || panned.length > 0
+  if (told) {
     const delta = { x: distance.x, y: distance.y }
     panOptions?.onPan?.({ chart, trigger: 'wheel', delta, ranges: rangesOf(chart, panned) })
-    return 'moved'
+  }
+  if (moved) {
+    return { told, result: 'moved' }
   }
 
   // A scale that keeps a delta for later has not said that it is done. A step
@@ -444,7 +453,7 @@ export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): '
     const asked = horizontal ? distance.x : distance.y
     return !!asked && !!stored && Math.abs(stored) < (horizontal ? scale.width : scale.height)
   })
-  return waiting ? 'waiting' : 'stuck'
+  return { told, result: waiting ? 'waiting' : 'stuck' }
 }
 
 export function getInitialScaleBounds(chart: Chart) {

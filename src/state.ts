@@ -49,7 +49,7 @@ export interface State {
   /** The same as `wheelFrame` and `wheelZoom`, for panning. */
   wheelPanFrame?: number
   wheelPan?: WheelPan
-  /** Set from the first wheel event that moves a scale until `onPanComplete`. */
+  /** Set from the first wheel event that calls `onPan` until `onPanComplete`. */
   wheelPanned?: boolean
   /** Calls `onPanComplete` once the wheel has been still for `pan.wheel.completeDelay`. */
   completeWheelPan?: () => void

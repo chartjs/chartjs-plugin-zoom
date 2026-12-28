@@ -224,7 +224,9 @@ export interface PanOptions {
    * `delta` is the distance in pixels the pan was asked for, in the same
    * direction for a drag and the wheel, and `ranges` holds the scales the pan
    * set a range on with the range each has after it. The wheel events that are
-   * applied together in one frame are added up in `delta`.
+   * applied together in one frame are added up in `delta`. For the wheel it is
+   * called when a range was set or a scale moved, also if nothing moved on
+   * screen.
    */
   onPan?: (context: { chart: Chart; trigger: PanTrigger; delta: Point; ranges: ScaleRanges }) => void
 
