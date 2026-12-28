@@ -291,6 +291,71 @@ describe('pan', function () {
           expectNotPinned(chart, 500)
         })
 
+        // Logarithmic and timeseries scales are panned by another path. Each of
+        // these views ends at a data point, with a limit a rounding past it.
+        for (const [name, type, xs, view, limits, direction] of [
+          ['logarithmic', 'logarithmic', [0.1 + 0.2, 0.7, 1.3, 5], [0, 2], { min: 0.3 }, 500],
+          [
+            'timeseries',
+            'timeseries',
+            [1700000000000.131, 1700000003000, 1700000008000, 1700000020000],
+            [0, 2],
+            { min: 1700000000000.13 },
+            500,
+          ],
+          // Here the far end of the view moves many times as far as the near one.
+          [
+            'unevenly spaced timeseries',
+            'timeseries',
+            [1700000000000.131, 1700000001000, 1700000011000, 1700000020000],
+            [0, 2],
+            { min: 1700000000000.13 },
+            500,
+          ],
+          // Here the limit is moved back to the original end of the scale.
+          [
+            'logarithmic, at its upper end,',
+            'logarithmic',
+            [0.478, 1.469662712275423, 4.270585673156635, 10.504738893915109],
+            [1, 3],
+            { max: 10.50473889391511 },
+            -500,
+          ],
+        ]) {
+          it(`should not change a zoomed ${name} scale that a limit keeps where it is`, function () {
+            const chart = acquireChart({
+              type: 'scatter',
+              data: { datasets: [{ data: xs.map((value, i) => ({ x: value, y: [1, 2, 9, 3][i] })) }] },
+              options: {
+                scales: { x: { type, bounds: 'data' } },
+                plugins: { zoom: { pan: { enabled: true, mode: 'x' }, limits: { x: limits } } },
+              },
+            })
+            chart.zoomScale('x', { min: xs[view[0]], max: xs[view[1]] })
+            const x = range(chart.scales.x)
+            const y = range(chart.scales.y)
+
+            chart.pan({ x: direction })
+
+            expect(range(chart.scales.x)).toEqual(x)
+            expect(range(chart.scales.y)).toEqual(y)
+          })
+        }
+
+        it('should not pin a short range between large ends', function () {
+          // The rounding follows the size of the ends, not the range between them.
+          const chart = createScatter([1000.1 + 0.2, 1000.4], { bounds: 'data' }, { min: 1000.3 })
+
+          expectNotPinned(chart, 500)
+        })
+
+        it('should not pin a scale with negative ends', function () {
+          const chart = createScatter([-17.346, -3.24], { bounds: 'data' })
+
+          expectNotPinned(chart, 500)
+          expectNotPinned(chart, -500)
+        })
+
         it('should not move the far end of a zoomed scale', function () {
           const chart = createScatter([-3.24, 40], { bounds: 'data' })
           chart.zoomScale('x', { min: -3.24, max: 17.346 })
@@ -356,6 +421,31 @@ describe('pan', function () {
             })
           })
         }
+
+        it('should pan to a limit just past the data on a time scale', function () {
+          const chart = acquireChart({
+            type: 'line',
+            data: {
+              datasets: [
+                {
+                  data: [
+                    { x: start, y: 0 },
+                    { x: start + 10, y: 1 },
+                  ],
+                },
+              ],
+            },
+            options: {
+              parsing: false,
+              scales: { x: { type: 'time' } },
+              plugins: { zoom: { pan: { enabled: true }, limits: { x: { min: start - 0.01 } } } },
+            },
+          })
+
+          chart.pan({ x: 500 })
+
+          expect(chart.scales.x.min - start).toBeCloseTo(-0.01, 3)
+        })
 
         it('should not lose a pan the size of rounding that reaches no limit', function () {
           const chart = acquireChart({

@@ -96,6 +96,10 @@ function resolveLimits(scale: Scale, limits?: LimitOptions) {
   }
 }
 
+// What rounding can change in an end of a scale. It follows the size of the ends,
+// not the length of the range between them.
+const roundingOf = (scale: Scale) => Math.max(Math.abs(scale.min), Math.abs(scale.max)) * Number.EPSILON * 4
+
 function linearRange(scale: Scale, pixel0: number, pixel1: number): ScaleRange {
   const v0 = scale.getValueForPixel(pixel0) ?? scale.min
   const v1 = scale.getValueForPixel(pixel1) ?? scale.max
@@ -147,14 +151,13 @@ function movesPastLimit(scale: Scale, { min, max }: ScaleRange, minLimit: number
   return (min < minLimit && min < scale.min) || (max > maxLimit && max > scale.max)
 }
 
-// Whether a panned range is the one the scale has. A pan stopped at a limit gets
-// its other end from the limit and the length of the range, and a limit given as
-// a number can differ from the end the scale computed: either can change the
-// last digits. Those follow the size of the ends, not of the range. A range that
-// is not at a limit has to be the same exactly, so that no pan is lost.
-function isRangeOf(scale: Scale, { min, max }: ScaleRange, minLimit: number, maxLimit: number) {
-  const atLimit = min === minLimit || max === maxLimit
-  const tolerance = atLimit ? Math.max(Math.abs(scale.min), Math.abs(scale.max)) * Number.EPSILON * 4 : 0
+// Whether a panned range is the one the scale has. A pan stopped at a limit
+// computes its other end from the limit and the length of the range, and a limit
+// given as a number can differ from the end the scale computed: either can
+// change the last digits. Without a limit in the way the ranges have to be the
+// same exactly, so that no pan is lost.
+function isRangeOf(scale: Scale, { min, max }: ScaleRange, atLimit: boolean) {
+  const tolerance = atLimit ? roundingOf(scale) : 0
   return Math.abs(min - scale.min) <= tolerance && Math.abs(max - scale.max) <= tolerance
 }
 
@@ -200,7 +203,9 @@ export function updateRange(
   const range = zoom ? Math.max(max - min, minRange) : scale.max - scale.min
   const newRange = fixRange(range, { min, max, minLimit, maxLimit }, state, scale)
 
-  if (pan && isRangeOf(scale, newRange, minLimit, maxLimit)) {
+  // Whether the pan reached for a limit is told by the range asked for: the one
+  // fixRange returns may have been moved off the limit, back to an original end.
+  if (pan && isRangeOf(scale, newRange, min <= minLimit || max >= maxLimit)) {
     // Already at the limit. The range is not written to the options: that
     // would pin a scale that has not been zoomed or panned to the range it
     // has now, and it would stop following its data.
@@ -333,10 +338,11 @@ function pannedRange(scale: Scale, delta: number): ScaleRange {
 function stopAtLimit(scale: Scale, range: ScaleRange, limits: LimitOptions): ScaleRange {
   const { minLimit, maxLimit } = resolveLimits(scale, limits)
   // The range when the given end of the scale is moved to a limit. An end that
-  // is at the limit leaves the range as it is: computing the other end again
-  // would not give the same number, and the difference would count as a pan.
+  // is at the limit, give or take rounding, leaves the range as it is: computing
+  // the other end again would not give the same number, and the difference would
+  // count as a pan.
   const endAt = (end: number, limit: number): ScaleRange =>
-    end === limit
+    Math.abs(end - limit) <= roundingOf(scale)
       ? { min: scale.min, max: scale.max }
       : pannedRange(scale, panPixel(scale, end) - scale.getPixelForValue(limit))
 
