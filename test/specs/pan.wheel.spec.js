@@ -1,6 +1,6 @@
 import { Chart } from 'chart.js'
 import { acquireChart } from 'chartjs-test-utils'
-import { nextFrame, simulatePan, triggerWheelEvent } from '../utils.js'
+import { nextFrame, simulatePan, triggerWheelEvent, withFakeTimers } from '../utils.js'
 
 const LINES = 1
 const PAGES = 2
@@ -372,6 +372,15 @@ describe('pan with wheel', function () {
       expect(chart.scales.y.min).toBeLessThan(40)
     })
 
+    it('should not turn the directions around with another modifier', function () {
+      const chart = createChart({ pan: { mode: 'x', wheel: { enabled: true, modifierKey: 'alt' } } })
+
+      const event = wheel(chart, { deltaY: 30, altKey: true })
+
+      expect(event.defaultPrevented).toBe(false)
+      expectRange(chart, 'x', 40, 60)
+    })
+
     it('should not turn the directions around without the shift modifier', function () {
       const chart = createChart({ pan: { mode: 'x' } })
 
@@ -681,6 +690,24 @@ describe('pan with wheel', function () {
       expect(onPan).toHaveBeenCalledTimes(2)
     })
 
+    it('should pan what is under the pointer of the last event that waits', async function () {
+      const chart = createChart({
+        pan: { scaleMode: 'y' },
+        scales: { x: { min: 40, max: 60 }, y: { min: 40, max: 60 }, y2: { position: 'right', min: 40, max: 60 } },
+      })
+      const { y, y2 } = chart.scales
+      const over = (scale) => ({ x: (scale.left + scale.right) / 2, y: (scale.top + scale.bottom) / 2, deltaY: 10 })
+      const moved = onY(chart, 10)
+
+      for (const scale of [y, y, y2]) {
+        wheel(chart, over(scale))
+      }
+      await nextFrame()
+
+      expectRange(chart, 'y', 40 - moved, 60 - moved)
+      expectRange(chart, 'y2', 40 - 2 * moved, 60 - 2 * moved)
+    })
+
     it('should update the chart once per frame', async function () {
       const chart = createChart()
       const update = vi.spyOn(chart, 'update')
@@ -819,11 +846,14 @@ describe('pan with wheel', function () {
       const onPanComplete = vi.fn()
       const chart = createChart({ pan: { onPanComplete } })
 
-      for (let i = 0; i < 4; i++) {
-        await wheelThenFrame(chart, { deltaY: 10 })
-      }
-      expect(onPanComplete).not.toHaveBeenCalled()
-      await delay(400)
+      await withFakeTimers(async () => {
+        for (let i = 0; i < 4; i++) {
+          await wheelThenFrame(chart, { deltaY: 10 })
+          vi.advanceTimersByTime(200)
+        }
+        expect(onPanComplete).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(200)
+      })
 
       expect(onPanComplete).toHaveBeenCalledTimes(1)
       expect(onPanComplete).toHaveBeenCalledWith({ chart })
@@ -834,19 +864,21 @@ describe('pan with wheel', function () {
       const chart = createCategoryChart({ min: 0, max: 6, pan: { onPanComplete } })
       const step = chart.scales.x.width / 10
 
-      await wheelThenFrame(chart, { deltaX: step * 1.2 })
-      for (let i = 0; i < 4; i++) {
-        await delay(100)
-        await wheelThenFrame(chart, { deltaX: step / 20 })
-      }
-      expect(onPanComplete).not.toHaveBeenCalled()
-      await delay(350)
-      expect(onPanComplete).toHaveBeenCalledTimes(1)
+      await withFakeTimers(async () => {
+        await wheelThenFrame(chart, { deltaX: step * 1.2 })
+        for (let i = 0; i < 4; i++) {
+          vi.advanceTimersByTime(100)
+          await wheelThenFrame(chart, { deltaX: step / 20 })
+        }
+        expect(onPanComplete).not.toHaveBeenCalled()
+        vi.advanceTimersByTime(250)
+        expect(onPanComplete).toHaveBeenCalledTimes(1)
 
-      // A later scroll that moves nothing is not another pan.
-      await wheelThenFrame(chart, { deltaX: step / 20 })
-      await delay(350)
-      expect(onPanComplete).toHaveBeenCalledTimes(1)
+        // A later scroll that moves nothing is not another pan.
+        await wheelThenFrame(chart, { deltaX: step / 20 })
+        vi.advanceTimersByTime(250)
+        expect(onPanComplete).toHaveBeenCalledTimes(1)
+      })
     })
 
     it('should not call onPanComplete when nothing was panned', async function () {
@@ -864,11 +896,11 @@ describe('pan with wheel', function () {
       const settle = () => delay(400)
 
       // Events that follow each other sooner than the delay, each with a
-      // frame of its own, so that each updates the chart.
+      // frame of its own, so that each updates the chart. The timers are faked.
       async function burst(chart) {
         for (let i = 0; i < 5; i++) {
           await wheelThenFrame(chart, { deltaY: 10 })
-          await delay(50)
+          vi.advanceTimersByTime(200)
         }
       }
 
@@ -878,8 +910,10 @@ describe('pan with wheel', function () {
         const onPanComplete = vi.fn(() => pansBeforeComplete.push(onPan.mock.calls.length))
         const chart = createChart({ pan: { onPan, onPanComplete } })
 
-        await burst(chart)
-        await settle()
+        await withFakeTimers(async () => {
+          await burst(chart)
+          vi.advanceTimersByTime(200)
+        })
 
         expect(onPan).toHaveBeenCalledTimes(5)
         expect(pansBeforeComplete).toEqual([5])
@@ -889,10 +923,12 @@ describe('pan with wheel', function () {
         const onPanComplete = vi.fn()
         const chart = createChart({ pan: { onPanComplete } })
 
-        await burst(chart)
-        await settle()
-        await burst(chart)
-        await settle()
+        await withFakeTimers(async () => {
+          await burst(chart)
+          vi.advanceTimersByTime(200)
+          await burst(chart)
+          vi.advanceTimersByTime(200)
+        })
 
         expect(onPanComplete).toHaveBeenCalledTimes(2)
       })
@@ -915,11 +951,13 @@ describe('pan with wheel', function () {
         const onPanComplete = vi.fn()
         const chart = createChart({ pan: { wheel: { enabled: true, completeDelay: 600 }, onPanComplete } })
 
-        wheel(chart, { deltaY: 10 })
-        await settle()
-
-        expect(onPanComplete).not.toHaveBeenCalled()
-        await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+        await withFakeTimers(async () => {
+          wheel(chart, { deltaY: 10 })
+          vi.advanceTimersByTime(599)
+          expect(onPanComplete).not.toHaveBeenCalled()
+          vi.advanceTimersByTime(1)
+          expect(onPanComplete).toHaveBeenCalledTimes(1)
+        })
       })
 
       it('should use a completeDelay that an options update has set', async function () {
@@ -928,11 +966,13 @@ describe('pan with wheel', function () {
 
         chart.options.plugins.zoom.pan.wheel.completeDelay = 600
         chart.update()
-        wheel(chart, { deltaY: 10 })
-        await settle()
-
-        expect(onPanComplete).not.toHaveBeenCalled()
-        await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+        await withFakeTimers(async () => {
+          wheel(chart, { deltaY: 10 })
+          vi.advanceTimersByTime(599)
+          expect(onPanComplete).not.toHaveBeenCalled()
+          vi.advanceTimersByTime(1)
+          expect(onPanComplete).toHaveBeenCalledTimes(1)
+        })
       })
 
       it('should be called without waiting when the completeDelay is 0, after the last pan too', async function () {
@@ -993,6 +1033,15 @@ describe('pan with wheel', function () {
 
         expect(onPanComplete).not.toHaveBeenCalled()
       })
+    })
+
+    it('should update the chart without animation', function () {
+      const chart = createChart()
+      const update = vi.spyOn(chart, 'update')
+
+      wheel(chart, { deltaY: 30 })
+
+      expect(update).toHaveBeenCalledWith('none')
     })
 
     it('should not call onPanStart or onPanRejected, or count as panning', function () {
