@@ -1079,7 +1079,7 @@ describe('pan with wheel', function () {
 
     // Two charts, of which the second repeats what the wheel does to the first,
     // with the handler of the guide.
-    function createSynced({ points, x, limits, pan = {} }) {
+    function createSynced({ ends, x, limits, pan = {} }) {
       const charts = []
       const sync = ({ chart, trigger, ranges }) => {
         if (trigger === 'api') {
@@ -1097,7 +1097,7 @@ describe('pan with wheel', function () {
         charts.push(
           acquireChart({
             type: 'scatter',
-            data: { datasets: [{ data: points.map((value, y) => ({ x: value, y })) }] },
+            data: { datasets: [{ data: ends.map((value, y) => ({ x: value, y })) }] },
             options: {
               scales: { x },
               plugins: {
@@ -1115,7 +1115,7 @@ describe('pan with wheel', function () {
     it('should pin the other chart when rounding at a limit pins this one', async function () {
       const onPanComplete = vi.fn()
       const [first, second] = createSynced({
-        points: [-0.036, 1.046],
+        ends: [-0.036, 1.046],
         x: {},
         limits: { x: { min: 'original', max: 'original' } },
         pan: { onPanComplete },
@@ -1134,7 +1134,7 @@ describe('pan with wheel', function () {
     it('should pin the other chart while distance adds up on a time scale that rounds', async function () {
       const onPanComplete = vi.fn()
       const [first, second] = createSynced({
-        points: [Date.parse('2024-01-10'), Date.parse('2024-01-20')],
+        ends: [Date.parse('2024-01-10'), Date.parse('2024-01-20')],
         x: { type: 'time', time: { unit: 'day', round: 'day' } },
         pan: { onPanComplete },
       })
