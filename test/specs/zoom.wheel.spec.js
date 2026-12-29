@@ -23,6 +23,24 @@ describe('zoom with wheel', function () {
     ],
   }
 
+  it('should zoom back out to all categories when numeric labels overlap indices', async function () {
+    const labels = [1, 2, 3, 4, 5, 6, 7]
+    const chart = acquireChart({
+      type: 'line',
+      data: { labels, datasets: [{ data: labels }] },
+      options: { plugins: { zoom: { zoom: { mode: 'x', wheel: { enabled: true } } } } },
+    })
+    const { left, right, top, bottom } = chart.chartArea
+    const center = { x: (left + right) / 2, y: (top + bottom) / 2 }
+
+    await wheelInOwnFrame(chart, { ...center, deltaY: -120 })
+    expect(chart.scales.x).toMatchObject({ min: 1, max: 5 })
+    expect(chart.getZoomedScaleBounds().x).toEqual({ min: 1, max: 5 })
+
+    await wheelInOwnFrame(chart, { ...center, deltaY: 120 })
+    expect(chart.scales.x).toMatchObject({ min: 0, max: 6 })
+  })
+
   describe('with modifierKey', function () {
     for (const key of ['ctrl', 'alt', 'shift', 'meta']) {
       for (const pressed of [true, false]) {

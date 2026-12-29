@@ -286,7 +286,19 @@ export function zoomScale(
   // time scale through its date adapter, a category scale from its labels. An
   // end the scale cannot parse stays where it is, as Chart.js ignores such a
   // min or max option.
-  const parse = (value: ScaleValue, current: number) => finiteOrDefault(scale.parse(value), current)
+  const parse = (value: ScaleValue, current: number) => {
+    // A range from another category scale already contains indices.
+    if (
+      scale.type === 'category' &&
+      typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= 0 &&
+      value < scale.getLabels().length
+    ) {
+      return value
+    }
+    return finiteOrDefault(scale.parse(value), current)
+  }
   updateRange(scale, { min: parse(range.min, scale.min), max: parse(range.max, scale.max) }, undefined, true)
   update(chart, state, transition)
 
@@ -410,7 +422,8 @@ export function getZoomedScaleBounds(chart: Chart) {
   // A scale that has not been zoomed or panned has no entry.
   const scaleBounds: Record<string, ScaleRange | undefined> = {}
   for (const scaleId of Object.keys(chart.scales)) {
-    scaleBounds[scaleId] = state.updatedScaleLimits[scaleId]
+    const bounds = state.updatedScaleLimits[scaleId]
+    scaleBounds[scaleId] = bounds?.indices ?? bounds
   }
 
   return scaleBounds

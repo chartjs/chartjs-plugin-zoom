@@ -327,6 +327,27 @@ describe('api', function () {
         expect(chart.getZoomedScaleBounds().x).toEqual({ min: 1, max: 3 })
       })
 
+      it.each([
+        { labels: [2, 1, 0, 3], min: 0, max: 3, expected: { min: 0, max: 3 } },
+        { labels: [1, 2, 3, 4, 5], min: 1, max: 3, expected: { min: 1, max: 3 } },
+        { labels: [2022, 2023, 2024], min: 2022, max: 2023, expected: { min: 0, max: 1 } },
+      ])('should zoom to indices or numeric labels outside the index range: $labels', function (test) {
+        const { labels, min, max, expected } = test
+        const chart = acquireChart({
+          type: 'line',
+          data: { labels, datasets: [{ data: labels }] },
+        })
+
+        chart.zoomScale('x', { min, max })
+        expect(chart.scales.x).toMatchObject(expected)
+        expect(chart.getZoomedScaleBounds().x).toEqual(expected)
+
+        chart.update()
+        expect(chart.scales.x).toMatchObject(expected)
+        chart.resetZoom()
+        expect(chart.scales.x).toMatchObject({ min: 0, max: labels.length - 1 })
+      })
+
       it('should keep the current min for a min the scale does not parse', function () {
         const chart = createTimeChart()
         const start = chart.scales.x.min

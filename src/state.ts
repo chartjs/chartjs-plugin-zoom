@@ -4,7 +4,7 @@ import type { Point, ScaleRange } from './types'
 
 export type OriginalLimits = { min: { scale?: number; options?: unknown }; max: { scale?: number; options?: unknown } }
 export type OriginalScaleLimits = Record<string, OriginalLimits>
-export type UpdatedScaleLimits = Record<string, ScaleRange>
+export type UpdatedScaleLimits = Record<string, ScaleRange & { indices?: ScaleRange }>
 
 export type HandlerFunctions = {
   click: (chart: Chart, event: MouseEvent, options: ZoomPluginOptions) => void

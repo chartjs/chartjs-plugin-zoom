@@ -171,6 +171,13 @@ function isRuledOut(
   return zoom && Math.max(max - min, minRange) === minRange && scaleRange <= minRange
 }
 
+// A category scale looks for a label before treating a number as an index.
+// Only substitute a label if the index would move and the label maps back to it.
+function categoryBound(scale: Scale, index: number) {
+  const label = scale.getLabels()[index]
+  return typeof label === 'number' && scale.parse(index) !== index && scale.parse(label) === index ? label : index
+}
+
 export function updateRange(
   scale: Scale,
   { min, max }: ScaleRange,
@@ -198,13 +205,20 @@ export function updateRange(
     return true
   }
 
-  scaleOpts.min = newRange.min
-  scaleOpts.max = newRange.max
+  const category = scale.type === 'category'
+  const minOption = category ? categoryBound(scale, newRange.min) : newRange.min
+  const maxOption = category ? categoryBound(scale, newRange.max) : newRange.max
+  scaleOpts.min = minOption
+  scaleOpts.max = maxOption
 
-  state.updatedScaleLimits[scale.id] = newRange
+  // Pin and restore the options we wrote, but report indices to callers.
+  state.updatedScaleLimits[scale.id] =
+    minOption === newRange.min && maxOption === newRange.max
+      ? newRange
+      : { min: minOption, max: maxOption, indices: newRange }
 
   // return true if the scale range is changed
-  return scale.parse(newRange.min) !== scale.min || scale.parse(newRange.max) !== scale.max
+  return scale.parse(minOption) !== scale.min || scale.parse(maxOption) !== scale.max
 }
 
 function zoomNumericalScale(scale: Scale, zoom: number, center: Point, limits: LimitOptions) {
