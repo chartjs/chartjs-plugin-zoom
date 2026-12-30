@@ -9,6 +9,9 @@ const EXCLUDE = /^0\.[0-4]\./
 
 const PACKAGE = 'chartjs-plugin-zoom'
 const REPO = 'chartjs/chartjs-plugin-zoom'
+// VitePress adds the base of this build to a link that starts with a slash, so
+// the links to the other versions need the full address.
+const SITE = 'https://www.chartjs.org/chartjs-plugin-zoom'
 
 interface Version {
   name: string
@@ -109,11 +112,12 @@ export async function versionsNav(
   }
 
   const documentation: DefaultTheme.NavItemWithLink[] = [
-    { text: 'Development (master)', link: '/chartjs-plugin-zoom/master/', target: '_self' },
+    { text: 'Development (master)', link: `${SITE}/master/`, target: '_self', noIcon: true },
     ...collapse(versions, 2).map((version) => ({
       text: version.name + suffix(version.tag),
-      link: `/chartjs-plugin-zoom/${version.name}/`,
+      link: `${SITE}/${version.name}/`,
       target: '_self',
+      noIcon: true,
     })),
   ]
 
