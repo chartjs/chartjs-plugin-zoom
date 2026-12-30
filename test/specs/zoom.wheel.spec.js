@@ -731,6 +731,26 @@ describe('zoom with wheel', function () {
       expect(onZoom).toHaveBeenCalledTimes(1)
     })
 
+    it('should zoom around the pointer of the last event that waits', async function () {
+      const chart = createChart()
+      const { left, top, width, height } = chart.chartArea
+      const x = left + width / 4
+
+      // The first one zooms at once, the second waits.
+      wheelAtCenter(chart, -100)
+      wheelAtCenter(chart, -100)
+      const { min, max } = chart.scales.x
+      const under = chart.scales.x.getValueForPixel(x)
+
+      triggerWheelEvent(chart, { x, y: top + height / 2, deltaY: -100 })
+      await nextFrame()
+
+      // Two steps that each leave 90% of the range, around the value under x. To
+      // one decimal: the position of an event is in whole pixels.
+      expect(chart.scales.x.min).toBeCloseTo(under - (under - min) * 0.81, 1)
+      expect(chart.scales.x.max).toBeCloseTo(under + (max - under) * 0.81, 1)
+    })
+
     it('should apply the events of one frame together in the next frame', async function () {
       const onZoom = vi.fn()
       const chart = createChart(onZoom)

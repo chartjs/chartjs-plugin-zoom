@@ -456,9 +456,8 @@ describe('pan with wheel', function () {
         const { min, max } = chart.scales.x
 
         expect(wheel(chart, { deltaX }).defaultPrevented).toBe(false)
-        // Rounding sets a range that differs in the last digit, so onPan is told.
-        expect(chart.getZoomedScaleBounds().x).toBeDefined()
-        expect(onPan).toHaveBeenCalledTimes(1)
+        expect(chart.getZoomedScaleBounds().x).toBeUndefined()
+        expect(onPan).not.toHaveBeenCalled()
         expectRange(chart, 'x', min, max)
       })
     }
@@ -1161,7 +1160,7 @@ describe('pan with wheel', function () {
 
     const isPinned = (chart) => chart.getZoomedScaleBounds().x !== undefined
 
-    it('should pin the other chart when rounding at a limit pins this one', async function () {
+    it('should pin neither chart when rounding is all that a pan at a limit changes', async function () {
       const onPanComplete = vi.fn()
       const [first, second] = createSynced({
         ends: [-0.036, 1.046],
@@ -1175,9 +1174,38 @@ describe('pan with wheel', function () {
 
       expect(event.defaultPrevented).toBe(false)
       expectRange(first, 'x', min, max)
-      expect(isPinned(first)).toBe(true)
-      expect(isPinned(second)).toBe(true)
-      await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+      expect(isPinned(first)).toBe(false)
+      expect(isPinned(second)).toBe(false)
+      await delay(350)
+      expect(onPanComplete).not.toHaveBeenCalled()
+    })
+
+    it('should tell of a range that is set while nothing moves, and leave the event to the page', async function () {
+      const onPan = vi.fn()
+      const onPanComplete = vi.fn()
+      const chart = createChart({ pan: { mode: 'y', onPan, onPanComplete } })
+      const ZoomPlugin = Chart.registry.getPlugin('zoom')
+      const original = ZoomPlugin.panFunctions.linear
+      // Sets the range the scale has, one end off by what rounding can change.
+      ZoomPlugin.panFunctions.linear = (scale) => {
+        scale.options.min = scale.min
+        scale.options.max = scale.max * (1 + Number.EPSILON * 4)
+        return true
+      }
+      try {
+        const event = wheel(chart, { deltaY: 100 })
+
+        expect(event.defaultPrevented).toBe(false)
+        expect(onPan).toHaveBeenCalledTimes(1)
+        expect(Object.keys(onPan.mock.calls[0][0].ranges)).toEqual(['y'])
+        await vi.waitFor(() => expect(onPanComplete).toHaveBeenCalledTimes(1))
+      } finally {
+        if (original) {
+          ZoomPlugin.panFunctions.linear = original
+        } else {
+          delete ZoomPlugin.panFunctions.linear
+        }
+      }
     })
 
     it('should pin the other chart while distance adds up on a time scale that rounds', async function () {
