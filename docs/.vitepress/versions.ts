@@ -107,7 +107,7 @@ export async function versionsNav(
     versions = await fetchVersions()
   } catch (error) {
     // A docs build must not depend on jsDelivr being reachable. Without the
-    // list the menu still offers master and whatever version is being built.
+    // list the menu offers only master, and its title still names this build.
     console.warn(`Could not list published versions: ${(error as Error).message}`)
   }
 
