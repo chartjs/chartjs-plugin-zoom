@@ -1,5 +1,5 @@
 import { finiteOrDefault, isNullOrUndef, isNumber, sign } from 'chart.js/helpers'
-import { panFunctions, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
+import { panFunctions, roundingOf, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
 import { getState, type OriginalScaleLimits, type State, type UpdatedScaleLimits } from './state.js'
 import { directionEnabled, getEnabledScalesByPoint } from './utils.js'
 import type { Chart, Scale, UpdateMode } from 'chart.js'
@@ -362,23 +362,14 @@ function panScale(scale: Scale, delta: number, limits: LimitOptions, state: Stat
   }
 }
 
-export function pan(
-  chart: Chart,
-  delta: PanAmount,
-  enabledScales?: Scale[],
-  transition: UpdateMode = 'none',
-  trigger: PanTrigger = 'api'
-) {
-  const { x = 0, y = 0 } = typeof delta === 'number' ? { x: delta, y: delta } : delta
-  const state = getState(chart)
+// Pans the scales the distance has a direction for, and returns the ids of those
+// a range was set on.
+function panScales(chart: Chart, state: State, { x, y }: Point, scales: Scale[], transition: UpdateMode): string[] {
   const {
-    options: { pan: panOptions, limits = {} },
+    options: { limits = {} },
   } = state
-  const { onPan } = panOptions || {}
 
   storeOriginalScaleLimits(chart, state)
-
-  const scales = enabledScales || Object.values(chart.scales)
 
   const panned: string[] = []
   for (const scale of scales) {
@@ -390,7 +381,70 @@ export function pan(
 
   update(chart, state, transition)
 
+  return panned
+}
+
+export function pan(
+  chart: Chart,
+  delta: PanAmount,
+  enabledScales?: Scale[],
+  transition: UpdateMode = 'none',
+  trigger: PanTrigger = 'api'
+) {
+  const { x = 0, y = 0 } = typeof delta === 'number' ? { x: delta, y: delta } : delta
+  const state = getState(chart)
+  const { onPan } = state.options.pan || {}
+
+  const panned = panScales(chart, state, { x, y }, enabledScales || Object.values(chart.scales), transition)
+
   onPan?.({ chart, trigger, delta: { x, y }, ranges: rangesOf(chart, panned) })
+}
+
+// Ends that differ by rounding only have not moved: a pan can still set such a
+// range, as at a limit that is a little off the end of the scale. The tolerance
+// stays small because a scale of timestamps has large values and may show a range
+// of milliseconds.
+function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
+  const tolerance = 2 * roundingOf(before)
+  return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
+}
+
+// Pans for the wheel. `told` says whether `onPan` was called, and `taken`
+// whether the chart used the distance, so that the page should not get it.
+export function panByDistance(chart: Chart, distance: Point, scales: Scale[]): { told: boolean; taken: boolean } {
+  const state = getState(chart)
+  const {
+    options: { pan: panOptions },
+    panDelta,
+  } = state
+  const before = scales.map(({ min, max }) => ({ min, max }))
+
+  const panned = panScales(chart, state, distance, scales, 'none')
+
+  // A range can be set and nothing move on screen, by rounding or on a time
+  // scale that rounds. onPan is told of it, so that whoever repeats `ranges`
+  // elsewhere follows as it does for a drag, but the event is taken from the
+  // page by what moved.
+  const moved = scales.some((scale, i) => hasMoved(scale, before[i]))
+  const told = moved || panned.length > 0
+  if (told) {
+    const delta = { x: distance.x, y: distance.y }
+    panOptions?.onPan?.({ chart, trigger: 'wheel', delta, ranges: rangesOf(chart, panned) })
+  }
+  if (moved) {
+    return { told, taken: true }
+  }
+
+  // A scale that keeps a delta for later has not said that it is done. A step
+  // longer than the scale itself is not going to happen though, which lets the
+  // page go when a custom pan function never says so.
+  const waiting = scales.some((scale) => {
+    const horizontal = scale.isHorizontal()
+    const stored = panDelta[scale.id]
+    const asked = horizontal ? distance.x : distance.y
+    return !!asked && !!stored && Math.abs(stored) < (horizontal ? scale.width : scale.height)
+  })
+  return { told, taken: waiting }
 }
 
 export function getInitialScaleBounds(chart: Chart) {

@@ -12,6 +12,8 @@ describe('state', () => {
       panDelta: {},
       dragging: false,
       panning: false,
+      wheelZoom: {},
+      wheelPan: {},
     })
   })
 

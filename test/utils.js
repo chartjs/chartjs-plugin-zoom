@@ -13,6 +13,7 @@ export function triggerWheelEvent(chart, init = {}) {
   )
 
   node.dispatchEvent(event)
+  return event
 }
 
 export function dispatchMouseEvent(chart, type, pt, init = {}) {
@@ -104,6 +105,17 @@ export function simulatePinch(chart, { pos, scale = 2, steps = 5, angle = 0 } = 
 }
 
 export const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()))
+
+// Runs a test with a faked setTimeout, so that how long a delay is does not
+// depend on how fast the machine is. Frames stay real.
+export async function withFakeTimers(run) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await run()
+  } finally {
+    vi.useRealTimers()
+  }
+}
 
 // Wheel events that follow each other within a frame are applied together, so
 // a test that looks at the chart after each event gives each its own frame.

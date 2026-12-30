@@ -51,6 +51,10 @@ const chart = new Chart('id', {
           onPanStart({ event }) {
             return event.distance > 2
           },
+          wheel: {
+            enabled: true,
+            completeDelay: 500,
+          },
         },
         zoom: {
           wheel: {

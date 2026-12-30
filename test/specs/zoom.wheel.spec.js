@@ -1,5 +1,5 @@
 import { acquireChart, triggerMouseEvent } from 'chartjs-test-utils'
-import { nextFrame, triggerWheelEvent, wheelInOwnFrame } from '../utils.js'
+import { nextFrame, triggerWheelEvent, wheelInOwnFrame, withFakeTimers } from '../utils.js'
 
 describe('zoom with wheel', function () {
   const data = {
@@ -488,11 +488,11 @@ describe('zoom with wheel', function () {
       }
 
       // Events that follow each other sooner than the delay, each with a
-      // frame of its own, so that each updates the chart.
+      // frame of its own, so that each updates the chart. The timers are faked.
       async function burst(chart, wheelEv) {
         for (let i = 0; i < 5; i++) {
           await wheelInOwnFrame(chart, wheelEv)
-          await sleep(50)
+          vi.advanceTimersByTime(200)
         }
       }
 
@@ -502,8 +502,10 @@ describe('zoom with wheel', function () {
         const completeSpy = vi.fn(() => zoomsBeforeComplete.push(zoomSpy.mock.calls.length))
         const { chart, wheelEv } = createChart({ onZoom: zoomSpy, onZoomComplete: completeSpy })
 
-        await burst(chart, wheelEv)
-        await settle()
+        await withFakeTimers(async () => {
+          await burst(chart, wheelEv)
+          vi.advanceTimersByTime(200)
+        })
 
         expect(zoomSpy).toHaveBeenCalledTimes(5)
         expect(zoomsBeforeComplete).toEqual([5])
@@ -513,10 +515,12 @@ describe('zoom with wheel', function () {
         const completeSpy = vi.fn()
         const { chart, wheelEv } = createChart({ onZoomComplete: completeSpy })
 
-        await burst(chart, wheelEv)
-        await settle()
-        await burst(chart, wheelEv)
-        await settle()
+        await withFakeTimers(async () => {
+          await burst(chart, wheelEv)
+          vi.advanceTimersByTime(200)
+          await burst(chart, wheelEv)
+          vi.advanceTimersByTime(200)
+        })
 
         expect(completeSpy).toHaveBeenCalledTimes(2)
       })
@@ -725,6 +729,26 @@ describe('zoom with wheel', function () {
 
       expect(chart.scales.x.max - chart.scales.x.min).toBeCloseTo(90, 10)
       expect(onZoom).toHaveBeenCalledTimes(1)
+    })
+
+    it('should zoom around the pointer of the last event that waits', async function () {
+      const chart = createChart()
+      const { left, top, width, height } = chart.chartArea
+      const x = left + width / 4
+
+      // The first one zooms at once, the second waits.
+      wheelAtCenter(chart, -100)
+      wheelAtCenter(chart, -100)
+      const { min, max } = chart.scales.x
+      const under = chart.scales.x.getValueForPixel(x)
+
+      triggerWheelEvent(chart, { x, y: top + height / 2, deltaY: -100 })
+      await nextFrame()
+
+      // Two steps that each leave 90% of the range, around the value under x. To
+      // one decimal: the position of an event is in whole pixels.
+      expect(chart.scales.x.min).toBeCloseTo(under - (under - min) * 0.81, 1)
+      expect(chart.scales.x.max).toBeCloseTo(under + (max - under) * 0.81, 1)
     })
 
     it('should apply the events of one frame together in the next frame', async function () {

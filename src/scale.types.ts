@@ -98,7 +98,8 @@ function resolveLimits(scale: Scale, limits?: LimitOptions) {
 
 // What rounding can change in an end of a scale. It follows the size of the ends,
 // not the length of the range between them.
-const roundingOf = (scale: Scale) => Math.max(Math.abs(scale.min), Math.abs(scale.max)) * Number.EPSILON * 4
+export const roundingOf = ({ min, max }: ScaleRange<number>) =>
+  Math.max(Math.abs(min), Math.abs(max)) * Number.EPSILON * 4
 
 function linearRange(scale: Scale, pixel0: number, pixel1: number): ScaleRange {
   const v0 = scale.getValueForPixel(pixel0) ?? scale.min
@@ -265,6 +266,12 @@ function scaleLength(scale: Scale) {
   return scale.isHorizontal() ? scale.width : scale.height
 }
 
+// Whether there are labels left to pan to in the direction of the delta.
+function hasLabelsLeft(scale: Scale, delta: number, limits: LimitOptions) {
+  const { minLimit, maxLimit } = resolveLimits(scale, limits)
+  return delta < 0 ? scale.max < Math.min(scale.getLabels().length - 1, maxLimit) : scale.min > Math.max(0, minLimit)
+}
+
 function panCategoryScale(scale: Scale, delta: number, limits: LimitOptions) {
   const labels = scale.getLabels()
   const lastLabelIndex = labels.length - 1
@@ -275,7 +282,6 @@ function panCategoryScale(scale: Scale, delta: number, limits: LimitOptions) {
   // Intentionally kept fractional.
   const stepDelta = scaleLength(scale) / Math.max(range, 10)
   const stepSize = Math.round(Math.abs(delta / stepDelta))
-  let applied
   // A reversed scale has its labels in the opposite order along the pixels.
   if (scale.options.reverse) {
     delta = -delta
@@ -283,18 +289,17 @@ function panCategoryScale(scale: Scale, delta: number, limits: LimitOptions) {
   if (delta < -stepDelta) {
     max = Math.min(max + stepSize, lastLabelIndex)
     min = range === 1 ? max : max - range
-    applied = max === lastLabelIndex
   } else if (delta > stepDelta) {
     min = Math.max(0, min - stepSize)
     max = range === 1 ? min : min + range
-    applied = min === 0
   }
 
   if (min === scale.min && max === scale.max) {
     // Nothing to move. The range is not written to the options: that would pin
     // a scale that has not been zoomed or panned to the range it has now, and
-    // it would stop following its labels.
-    return Boolean(applied)
+    // it would stop following its labels. A delta that is short of a step is
+    // kept for later, unless there is nowhere left to step to.
+    return !hasLabelsLeft(scale, delta, limits)
   }
 
   return updateRange(scale, { min, max }, limits, false, true)

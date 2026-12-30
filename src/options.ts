@@ -9,7 +9,7 @@ export type ModifierKey = 'ctrl' | 'alt' | 'shift' | 'meta'
 export type DrawTime = 'afterDraw' | 'afterDatasetsDraw' | 'beforeDraw' | 'beforeDatasetsDraw'
 export type MouseButton = 'left' | 'middle' | 'right'
 export type ZoomTrigger = 'api' | 'drag' | 'wheel' | 'pinch'
-export type PanTrigger = 'api' | 'drag'
+export type PanTrigger = 'api' | 'drag' | 'wheel'
 
 export type RejectableStartEvent<T = Event | GestureEvent> = (context: {
   chart: Chart
@@ -146,11 +146,32 @@ export interface ZoomOptions {
   onZoomComplete?: GenericEvent
 
   /**
-   * Function called when wheel input occurs without modifier key
+   * Function called when wheel input occurs without the modifier key and does not pan (see `pan.wheel`)
    */
   onZoomRejected?: RejectEvent<Event>
 
   onZoomStart?: RejectableStartEvent<Event>
+}
+
+export interface PanWheelOptions {
+  /**
+   * Enable panning with the mouse wheel or a touchpad. Requires `pan.enabled`
+   */
+  enabled?: boolean
+
+  /**
+   * Time in milliseconds without panning by the wheel after which `onPanComplete`
+   * is called. With `0` it is called as soon as an update is done, and updates
+   * that follow each other without a pause can share one call.
+   *
+   * @default 250
+   */
+  completeDelay?: number
+
+  /**
+   * Modifier key required for panning with the wheel
+   */
+  modifierKey?: ModifierKey | null
 }
 
 /**
@@ -174,7 +195,7 @@ export interface PanOptions {
   mode?: ModeOption
 
   /**
-   * Modifier key required for panning with mouse
+   * Modifier key required for dragging to pan with the mouse
    */
   modifierKey?: ModifierKey | null
 
@@ -193,11 +214,19 @@ export interface PanOptions {
   threshold?: number
 
   /**
+   * Options of panning with the mouse wheel or a touchpad
+   */
+  wheel?: PanWheelOptions
+
+  /**
    * Function called while the user is panning.
    *
-   * `delta` is the distance in pixels the pan was asked for, and `ranges` holds
-   * the scales the pan set a range on with the range each has
-   * after it.
+   * `delta` is the distance in pixels the pan was asked for, in the same
+   * direction for a drag and the wheel, and `ranges` holds the scales the pan
+   * set a range on with the range each has after it. The wheel events that are
+   * applied together in one frame are added up in `delta`. For the wheel it is
+   * called when a range was set or a scale moved, also if nothing moved on
+   * screen.
    */
   onPan?: (context: { chart: Chart; trigger: PanTrigger; delta: Point; ranges: ScaleRanges }) => void
 
