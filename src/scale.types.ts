@@ -98,7 +98,8 @@ function resolveLimits(scale: Scale, limits?: LimitOptions) {
 
 // What rounding can change in an end of a scale. It follows the size of the ends,
 // not the length of the range between them.
-const roundingOf = (scale: Scale) => Math.max(Math.abs(scale.min), Math.abs(scale.max)) * Number.EPSILON * 4
+export const roundingOf = ({ min, max }: ScaleRange<number>) =>
+  Math.max(Math.abs(min), Math.abs(max)) * Number.EPSILON * 4
 
 function linearRange(scale: Scale, pixel0: number, pixel1: number): ScaleRange {
   const v0 = scale.getValueForPixel(pixel0) ?? scale.min

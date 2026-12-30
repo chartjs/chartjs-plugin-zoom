@@ -1,5 +1,5 @@
 import { finiteOrDefault, isNullOrUndef, isNumber, sign } from 'chart.js/helpers'
-import { panFunctions, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
+import { panFunctions, roundingOf, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
 import { getState, type OriginalScaleLimits, type State, type UpdatedScaleLimits } from './state.js'
 import { directionEnabled, getEnabledScalesByPoint } from './utils.js'
 import type { Chart, Scale, UpdateMode } from 'chart.js'
@@ -400,12 +400,12 @@ export function pan(
   onPan?.({ chart, trigger, delta: { x, y }, ranges: rangesOf(chart, panned) })
 }
 
-// Rounding can change the last digits of an end that is already at a limit, by as
-// much as the larger end of the scale makes it. The tolerance stays that small
-// because a scale of timestamps has large values and may show a range of
-// milliseconds.
+// Ends that differ by rounding only have not moved: a pan can still set such a
+// range, as at a limit that is a little off the end of the scale. The tolerance
+// stays small because a scale of timestamps has large values and may show a range
+// of milliseconds.
 function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
-  const tolerance = Math.max(Math.abs(before.min), Math.abs(before.max)) * Number.EPSILON * 8
+  const tolerance = 2 * roundingOf(before)
   return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
 }
 
