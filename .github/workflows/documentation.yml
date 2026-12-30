@@ -20,6 +20,11 @@ jobs:
           npm ci
           ./scripts/docs-config.sh master
           npm run docs
+      # The build does not notice a link that has the base twice.
+      - name: Check the links in the version menu
+        run: |
+          grep -q 'href="https://www.chartjs.org/chartjs-plugin-zoom/master/"' dist/docs/index.html
+          ! grep -rlE --include='*.html' 'href="/chartjs-plugin-zoom/[^"]*chartjs-plugin-zoom/' dist/docs
   gh-release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
