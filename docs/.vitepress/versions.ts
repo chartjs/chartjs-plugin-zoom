@@ -90,17 +90,18 @@ async function fetchVersions(): Promise<Version[]> {
 
 /**
  * The docs of a release are built right after it is published, when jsDelivr
- * often does not know the version yet, so the build adds it to the list. The
- * placeholder version of other builds is dropped by EXCLUDE.
+ * often does not know the version yet, so the build adds it to the list. A list
+ * that has the version is right about the tags too, also when the docs of an old
+ * release are built again. The placeholder version of other builds is dropped by
+ * EXCLUDE.
  */
 function addReleased(versions: Version[], name: string): Version[] {
   const tag = name.includes('-') ? 'next' : 'latest'
   const released = parse(name, tag)
-  if (!released) {
+  if (!released || versions.some((version) => version.name === name)) {
     return versions
   }
   return versions
-    .filter((version) => version.name !== name)
     .map((version) => (version.tag === tag ? { ...version, tag: null } : version))
     .concat(released)
     .sort(compare)
