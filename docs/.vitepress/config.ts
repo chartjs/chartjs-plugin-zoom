@@ -1,4 +1,5 @@
 import { defineConfigWithTheme } from 'vitepress'
+import { version as packageVersion } from '../../package.json'
 import typedocSidebar from '../api/typedoc-sidebar.json'
 import { version } from './docs-version.json'
 import { chartEditor } from './markdown/chart-editor'
@@ -71,7 +72,7 @@ export default defineConfigWithTheme<ChartjsThemeConfig>({
         text: 'Ecosystem',
         items: [{ text: 'Awesome', link: 'https://github.com/chartjs/awesome' }],
       },
-      await versionsNav(docsVersion),
+      await versionsNav(docsVersion, packageVersion),
     ],
 
     sidebar: {

@@ -88,15 +88,36 @@ async function fetchVersions(): Promise<Version[]> {
     .sort(compare)
 }
 
+/**
+ * The docs of a release are built right after it is published, when jsDelivr
+ * often does not know the version yet, so the build adds it to the list. A list
+ * that has the version is right about the tags too, also when the docs of an old
+ * release are built again. The placeholder version of other builds is dropped by
+ * EXCLUDE.
+ */
+function addReleased(versions: Version[], name: string): Version[] {
+  const tag = name.includes('-') ? 'next' : 'latest'
+  const released = parse(name, tag)
+  if (!released || versions.some((version) => version.name === name)) {
+    return versions
+  }
+  return versions
+    .map((version) => (version.tag === tag ? { ...version, tag: null } : version))
+    .concat(released)
+    .sort(compare)
+}
+
 const suffix = (tag: string | null) => (tag ? ` (${tag})` : '')
 
 /**
  * Builds the version menu shown in the navbar. `docsVersion` is what
  * scripts/docs-config.sh substituted into the config: master, latest, next or
- * an exact version.
+ * an exact version. `packageVersion` is the version in package.json, which the
+ * release workflow sets to the released one.
  */
 export async function versionsNav(
-  docsVersion: string
+  docsVersion: string,
+  packageVersion: string
 ): Promise<DefaultTheme.NavItem> {
   let versions: Version[] = []
 
@@ -104,9 +125,11 @@ export async function versionsNav(
     versions = await fetchVersions()
   } catch (error) {
     // A docs build must not depend on jsDelivr being reachable. Without the
-    // list the menu still offers master and whatever version is being built.
+    // list the menu still offers master and the version being released.
     console.warn(`Could not list published versions: ${(error as Error).message}`)
   }
+
+  versions = addReleased(versions, packageVersion)
 
   const documentation: DefaultTheme.NavItemWithLink[] = [
     { text: 'Development (master)', link: '/chartjs-plugin-zoom/master/', target: '_self' },
