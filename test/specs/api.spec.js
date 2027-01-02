@@ -120,6 +120,27 @@ describe('api', function () {
       expect(chart.scales.x.max).toBe(100)
     })
 
+    it('should stop zooming out at maxRange without drifting and still allow zooming in', function () {
+      const chart = acquireChart({
+        type: 'scatter',
+        options: {
+          scales: { x: { min: 0, max: 20 } },
+          plugins: { zoom: { mode: 'x', limits: { x: { minRange: 10, maxRange: 24 } } } },
+        },
+      })
+      const x = chart.scales.x
+
+      chart.zoom(0.5)
+      expect(x.max - x.min).toBe(24)
+      const min = x.min
+      chart.zoom({ x: 0.5, focalPoint: { x: x.left } })
+      expect(x.min).toBe(min)
+      expect(x.max - x.min).toBe(24)
+
+      chart.zoom(1.75)
+      expect(x.max - x.min).toBe(10)
+    })
+
     it('should no-op with fully constrained limits', function () {
       const chart = acquireChart({
         type: 'scatter',
