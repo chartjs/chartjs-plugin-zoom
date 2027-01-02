@@ -379,6 +379,47 @@ describe('zoom with wheel', function () {
     expect(scaleY.options.max).toBeCloseTo(1.7)
   })
 
+  describe('scrolling the page', function () {
+    function createChart(mode = 'x') {
+      return acquireChart({
+        type: 'scatter',
+        options: {
+          scales: { x: { min: 0, max: 100 }, y: { min: 0, max: 100 } },
+          plugins: {
+            zoom: {
+              limits: { x: { min: 0, max: 100, minRange: 90 } },
+              zoom: { wheel: { enabled: true }, mode },
+            },
+          },
+        },
+      })
+    }
+
+    function scroll(chart, deltaY, ctrlKey = false) {
+      const { left, top, width, height } = chart.chartArea
+      return triggerWheelEvent(chart, { x: left + width / 2, y: top + height / 2, deltaY, ctrlKey })
+    }
+
+    it('should let the page scroll at either zoom limit and resume zooming in the other direction', async function () {
+      const chart = createChart()
+      expect(scroll(chart, 100).defaultPrevented).toBe(false)
+      expect(scroll(chart, -100).defaultPrevented).toBe(true)
+      await nextFrame()
+      expect(scroll(chart, -100).defaultPrevented).toBe(false)
+      expect(scroll(chart, 100).defaultPrevented).toBe(true)
+    })
+
+    it('should keep the event while another axis can still zoom', function () {
+      const chart = createChart('xy')
+      expect(scroll(chart, 100).defaultPrevented).toBe(true)
+      expect(chart.scales.y.max - chart.scales.y.min).toBeGreaterThan(100)
+    })
+
+    it('should not switch to browser zoom at a limit with Ctrl held', function () {
+      expect(scroll(createChart(), 100, true).defaultPrevented).toBe(true)
+    })
+  })
+
   describe('scrolled distance', function () {
     // The x range left after one wheel event on a fresh chart.
     function rangeAfterWheel(init) {

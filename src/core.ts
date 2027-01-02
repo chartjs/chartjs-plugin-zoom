@@ -1,6 +1,6 @@
 import { finiteOrDefault, isNullOrUndef, isNumber, sign } from 'chart.js/helpers'
 import { panFunctions, roundingOf, updateRange, zoomFunctions, zoomRectFunctions } from './scale.types.js'
-import { getState, type OriginalScaleLimits, type State, type UpdatedScaleLimits } from './state.js'
+import { getState, type OriginalScaleLimits, type State, type UpdatedScaleLimits, type WheelZoom } from './state.js'
 import { directionEnabled, getEnabledScalesByPoint } from './utils.js'
 import type { Chart, Scale, UpdateMode } from 'chart.js'
 import type { LimitOptions, PanTrigger, ZoomTrigger } from './options.js'
@@ -407,6 +407,14 @@ export function pan(
 function hasMoved({ min, max }: Scale, before: ScaleRange<number>) {
   const tolerance = 2 * roundingOf(before)
   return Math.abs(min - before.min) > tolerance || Math.abs(max - before.max) > tolerance
+}
+
+// A zoom can write scale options without changing the displayed range at a limit.
+export function zoomByWheel(chart: Chart, amount: WheelZoom) {
+  const scales = Object.values(chart.scales)
+  const before = scales.map(({ min, max }) => ({ min, max }))
+  zoom(chart, amount, 'zoom', 'wheel')
+  return scales.some((scale, i) => hasMoved(scale, before[i]))
 }
 
 // Pans for the wheel. `told` says whether `onPan` was called, and `taken`

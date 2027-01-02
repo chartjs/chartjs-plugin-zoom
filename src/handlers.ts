@@ -1,5 +1,5 @@
 import { directionEnabled, debounce, getEnabledScalesByPoint, keyNotPressed, getModifierKey, keyPressed } from './utils'
-import { clearHover, panByDistance, zoom, zoomRect } from './core'
+import { clearHover, panByDistance, zoomByWheel, zoomRect } from './core'
 import { getRelativePosition, _isPointInArea, requestAnimFrame } from 'chart.js/helpers'
 import { getState, type FrameQueue, type HandlerName, type State, type WheelPan, type WheelZoom } from './state'
 import type { Chart, ChartArea } from 'chart.js'
@@ -234,11 +234,6 @@ function wheelPreconditions(chart: Chart, event: WheelEvent, zoomOptions: ZoomOp
     return
   }
 
-  // Prevent the event from triggering the default behavior (e.g. content scrolling).
-  if (event.cancelable) {
-    event.preventDefault()
-  }
-
   // Firefox always fires the wheel event twice:
   // First without the delta and right after that once with the delta properties.
   if (event.deltaY === undefined) {
@@ -325,16 +320,16 @@ function applyByFrame<T>(
 }
 
 function queueWheelZoom(chart: Chart, state: State, amount: WheelZoom) {
-  applyByFrame(
+  return applyByFrame(
     state.wheelZoom,
     amount,
     (a, b) => ({ x: combineZoom(a.x, b.x), y: combineZoom(a.y, b.y), focalPoint: b.focalPoint }),
     (next) => {
-      zoom(chart, next, 'zoom', 'wheel')
+      const moved = zoomByWheel(chart, next)
       // Started here and not by the event, so that the call follows the zoom
       // also when it waits for a frame that is further away than the delay.
       state.completeWheelZoom?.()
-      return true
+      return moved
     }
   )
 }
@@ -452,7 +447,11 @@ export function wheel(chart: Chart, event: WheelEvent & { target?: HTMLCanvasEle
     },
   }
 
-  queueWheelZoom(chart, state, amount)
+  const used = queueWheelZoom(chart, state, amount)
+  // Ctrl+wheel (including touchpad pinch) would zoom the browser instead of scrolling.
+  if (event.cancelable && (used || event.ctrlKey)) {
+    event.preventDefault()
+  }
 }
 
 export function addListeners(chart: Chart, options: ZoomPluginOptions) {
