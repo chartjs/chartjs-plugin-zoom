@@ -251,5 +251,8 @@ export const chart = new Chart('id', {
 | `min` | `number | 'original'` | Minimum allowed value for scale.min
 | `max` | `number | 'original'` | Maximum allowed value for scale.max
 | `minRange` | `number` | Minimum allowed range (max - min). This defines the max zoom level.
+| `maxRange` | `number` | Maximum allowed range (max - min) when zooming out. Defaults to no limit.
+
+For example, set `limits.x` to `{ minRange: 10, maxRange: 1000 }` to keep the visible x-axis range between 10 and 1000 units when zooming. You can still pan across the data at either zoom limit. Use `min` and `max` to restrict how far you can pan.
 
 You may use the keyword `'original'` in place of a numeric limit to instruct chartjs-plugin-zoom to use the limits the scale would have without any zooming or panning. A bound set in the scale options stays as it is; one the scale derives from the data follows the data, so data that arrives while the chart is zoomed can be reached.

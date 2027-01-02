@@ -354,6 +354,22 @@ describe('scale.types', () => {
         expect(rangeOf(scale)).toEqual({ min: 10, max: 90 })
       })
 
+      it('cap the zoomed range at maxRange and keep it inside the scale limits', () => {
+        const scale = createScale({ min: 0, max: 20 })
+
+        updateRange(scale, { min: -50, max: 70 }, { x: { min: 0, max: 200, maxRange: 80 } }, true)
+
+        expect(rangeOf(scale)).toEqual({ min: 0, max: 80 })
+      })
+
+      it('allow a nonlinear pan to change the numeric range at maxRange', () => {
+        const scale = createScale({ min: 1, max: 10 })
+
+        updateRange(scale, { min: 10, max: 100 }, { x: { maxRange: 9 } }, true, true)
+
+        expect(rangeOf(scale)).toEqual({ min: 10, max: 100 })
+      })
+
       it('leave the range alone when the scale is already at minRange', () => {
         const scale = createScale({ min: 10, max: 90 })
 

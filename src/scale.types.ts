@@ -86,11 +86,13 @@ function getLimit(state: State, scale: Scale, scaleLimits: ScaleLimits, prop: 'm
   return valueOrDefault(limit, fallback)
 }
 
-function resolveLimits(scale: Scale, limits?: LimitOptions) {
+function resolveLimits(scale: Scale, limits?: LimitOptions, pan = false) {
   const state = getState(scale.chart)
   const scaleLimits = getScaleLimits(scale, limits)
   return {
     minRange: scaleLimits.minRange ?? 0,
+    // A nonlinear pan can change the numeric range without changing the zoom level.
+    maxRange: pan ? Infinity : (scaleLimits.maxRange ?? Infinity),
     minLimit: getLimit(state, scale, scaleLimits, 'min', -Infinity),
     maxLimit: getLimit(state, scale, scaleLimits, 'max', Infinity),
   }
@@ -166,7 +168,7 @@ function isRangeOf(scale: Scale, { min, max }: ScaleRange, atLimit: boolean) {
 function isRuledOut(
   scale: Scale,
   { min, max }: ScaleRange,
-  { minLimit, maxLimit, minRange }: { minLimit: number; maxLimit: number; minRange: number },
+  { minLimit, maxLimit, minRange, maxRange }: ReturnType<typeof resolveLimits>,
   zoom: boolean,
   pan: boolean
 ) {
@@ -179,9 +181,12 @@ function isRuledOut(
   if (pan && (zoom || outside) && movesPastLimit(scale, { min, max }, minLimit, maxLimit)) {
     return true
   }
-  // At the smallest range, and asked for a smaller one.
+  // Repeated zooms at a range limit should not move the view towards the focal point.
   const scaleRange = scale.max - scale.min
-  return zoom && Math.max(max - min, minRange) === minRange && scaleRange <= minRange
+  const requested = max - min
+  return (
+    zoom && ((requested <= minRange && scaleRange <= minRange) || (scaleRange >= maxRange && requested >= scaleRange))
+  )
 }
 
 export function updateRange(
@@ -194,14 +199,15 @@ export function updateRange(
   const state = getState(scale.chart)
   const { options: scaleOpts } = scale
 
-  const { minRange, minLimit, maxLimit } = resolveLimits(scale, limits)
+  const resolved = resolveLimits(scale, limits, pan)
+  const { minRange, maxRange, minLimit, maxLimit } = resolved
 
-  if (isRuledOut(scale, { min, max }, { minLimit, maxLimit, minRange }, zoom, pan)) {
+  if (isRuledOut(scale, { min, max }, resolved, zoom, pan)) {
     // No change, but return true to indicate no need to store the delta.
     return true
   }
 
-  const range = zoom ? Math.max(max - min, minRange) : scale.max - scale.min
+  const range = zoom ? Math.max(minRange, Math.min(max - min, maxRange)) : scale.max - scale.min
   const newRange = fixRange(range, { min, max, minLimit, maxLimit }, state, scale)
 
   // Whether the pan reached for a limit is told by the range asked for: the one
